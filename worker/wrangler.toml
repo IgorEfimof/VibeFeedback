@@ -8,5 +8,5 @@ ALLOWED_ORIGINS = "https://igorefimof.github.io"
 [[d1_databases]]
 binding = "DB"
 database_name = "vibefeedback-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "806580df-20a8-4b00-8038-eed2ae9ada61"
 migrations_dir = "migrations"
