@@ -23,6 +23,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Validate application and Worker JavaScript
+        run: |
+          node --check worker/src/index.js
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          match = re.search(r"<script>([\\s\\S]*)</script>", html, re.IGNORECASE)
+          if not match:
+              raise SystemExit("Inline application script not found")
+          Path("/tmp/vibefeedback-app.js").write_text(match.group(1), encoding="utf-8")
+          PY
+          node --check /tmp/vibefeedback-app.js
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact
