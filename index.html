@@ -1,1 +1,797 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>VibeFeedback — сбор обратной связи и авто-бэклог</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0f17;--panel:#131a26;--panel2:#1a2232;--line:#253046;--text:#e8ecf3;--muted:#93a0b5;--acc:#6366f1;--acc2:#a855f7;--red:#ef4444;--ok:#34d399;--warn:#f59e0b;--sky:#38bdf8}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Inter","Helvetica Neue",Arial,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+html,body{max-width:100%;overflow-x:hidden}
+svg{max-width:100%}
+.form-grid>div,.dash-grid>.panel,.features>.feat,.pricing>.price-card{min-width:0}
+.wrap{max-width:1120px;margin:0 auto;padding:clamp(14px,3vw,28px)}
+/* header */
+.site-head{position:sticky;top:0;z-index:50;background:rgba(11,15,23,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.head-in{max-width:1120px;margin:0 auto;padding:12px clamp(14px,3vw,28px);display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.logo{font-weight:800;font-size:1.05rem;display:flex;gap:9px;align-items:center;white-space:nowrap}
+.logo .ldot{width:27px;height:27px;border-radius:8px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-size:14px;flex:none}
+.tabs{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;flex:1;min-width:0;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab-btn{white-space:nowrap;background:transparent;border:1px solid transparent;color:var(--muted);padding:8px 14px;border-radius:10px;cursor:pointer;font-size:.9rem;font-weight:600;font-family:inherit}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--text);background:var(--panel2);border-color:var(--line)}
+/* sections */
+main>.wrap>.tab-sec{display:none}
+main>.wrap>.tab-sec.show{display:block}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2.5vw,24px)}
+h2.sec{font-size:clamp(1.2rem,2.6vw,1.5rem);margin-bottom:6px}
+p.sub{color:var(--muted);font-size:.95rem;margin-bottom:16px}
+.card-title{font-size:1rem;margin-bottom:12px}
+.sec-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sec-row p.sub{margin-bottom:0}
+.tiny-note{font-size:.78rem;color:var(--muted)}
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);padding:10px 16px;border-radius:12px;cursor:pointer;font-weight:600;font-size:.92rem;font-family:inherit;transition:border-color .15s,transform .15s}
+.btn:hover{border-color:var(--acc)}
+.btn.primary{background:linear-gradient(135deg,var(--acc),var(--acc2));border:none;color:#fff}
+.btn.primary:hover{transform:translateY(-1px)}
+.btn.danger{color:#fca5a5}
+.btn.danger:hover{border-color:var(--red)}
+.btn.sm{padding:6px 11px;font-size:.8rem;border-radius:9px}
+.btn.wide{width:100%;justify-content:center}
+.toolbar-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* demo product */
+.hero{background:radial-gradient(900px 380px at 15% -20%,rgba(99,102,241,.28),transparent),var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(24px,5vw,48px);margin-bottom:14px}
+.pill{border:1px solid;border-radius:99px;padding:3px 10px;font-size:.74rem;font-weight:700;display:inline-flex;align-items:center;gap:5px}
+.demo-pill{color:#c7d2fe;border-color:rgba(99,102,241,.45);background:rgba(99,102,241,.14)}
+.grad{background:linear-gradient(90deg,#818cf8,#c084fc);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero h1{font-size:clamp(1.7rem,5.5vw,3rem);margin:14px 0 10px;line-height:1.15}
+.lead{color:var(--muted);max-width:660px;font-size:clamp(.95rem,2vw,1.05rem)}
+.hero-btns{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:14px}
+.feat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.feat .ic{font-size:1.6rem}
+.feat h3{margin:10px 0 6px;font-size:1.02rem}
+.feat p{color:var(--muted);font-size:.88rem}
+.pricing{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.price-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.price-card .p{font-size:1.6rem;font-weight:800}
+.price-card ul{margin:10px 0 0 18px;color:var(--muted);font-size:.85rem}
+.price-card ul li{margin:4px 0}
+.note-mini{color:var(--muted);font-size:.8rem;margin-top:14px;text-align:center}
+@media(max-width:820px){.features{grid-template-columns:1fr}}
+@media(max-width:640px){.pricing{grid-template-columns:1fr}}
+/* dashboard */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi .v{font-size:clamp(1.35rem,3vw,1.8rem);font-weight:800}
+.kpi .l{color:var(--muted);font-size:.8rem;margin-top:2px}
+.dash-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:820px){.dash-grid{grid-template-columns:minmax(0,1fr)}}
+.hbar-row{display:flex;align-items:center;gap:10px;margin:11px 0}
+.hbar-label{width:118px;flex:none;font-size:.83rem;color:var(--muted)}
+.hbar-track{flex:1;height:10px;background:var(--panel2);border-radius:99px;overflow:hidden;min-width:0}
+.hbar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.hbar-num{width:32px;text-align:right;font-weight:700;font-size:.85rem}
+svg text{font-family:inherit}
+.tagwrap{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:4px 10px;font-size:.78rem;font-weight:600}
+.chip .n{color:var(--text)}
+.chip.tiny{padding:2px 8px;font-size:.7rem}
+.reclist .rec-row{display:flex;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);align-items:flex-start}
+.reclist .rec-row:last-child{border-bottom:none}
+.rec-badge{flex:none;margin-top:2px}
+.rec-txt{flex:1;min-width:0}
+.rec-txt .t{font-size:.85rem;color:#cdd5e1;word-break:break-word}
+.rec-txt .d{font-size:.72rem;color:var(--muted);margin-top:2px}
+/* badges / pills */
+.badge{display:inline-flex;gap:4px;align-items:center;font-size:.72rem;font-weight:700;padding:3px 8px;border-radius:99px;white-space:nowrap}
+.stars{color:#fbbf24;letter-spacing:1px;font-size:.85rem;white-space:nowrap}
+.stars.small{font-size:.75rem}
+.spill{border:1px solid;border-radius:99px;padding:1px 8px;font-size:.72rem;font-weight:700;white-space:nowrap}
+/* backlog */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.toolbar input[type=text]{flex:1;min-width:170px}
+.toolbar select{width:auto;flex:none}
+.kanban-scroll{overflow-x:auto;padding-bottom:8px}
+.kanban{display:grid;grid-template-columns:repeat(4,minmax(232px,1fr));gap:12px;min-width:950px}
+.kcol{background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-height:220px}
+.kcol-head{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:.88rem}
+.kdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+.cnt{background:var(--panel2);border:1px solid var(--line);border-radius:99px;min-width:24px;text-align:center;padding:1px 7px;font-size:.78rem;color:var(--muted)}
+.kcol-body{padding:10px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:120px}
+.kcol.over{outline:2px dashed var(--acc);outline-offset:-4px}
+.empty-col{border:1px dashed var(--line);border-radius:10px;color:#5d6b84;font-size:.8rem;text-align:center;padding:16px 8px}
+.kcard{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:grab}
+.kcard:active{cursor:grabbing}
+.kcard.dragging{opacity:.5}
+.kcard-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.kcard .txt{font-size:.85rem;margin:7px 0;color:#cdd5e1;word-break:break-word}
+.tagline{display:flex;flex-wrap:wrap;gap:4px}
+.kcard .tagline{margin-bottom:6px}
+.kmeta{display:flex;justify-content:space-between;align-items:center;font-size:.72rem;color:var(--muted);gap:8px}
+/* form */
+.form-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:14px;align-items:start}
+@media(max-width:820px){.form-grid{grid-template-columns:minmax(0,1fr)}}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px;font-weight:600}
+textarea,input[type=text],input[type=email],select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit;font-size:16px}
+textarea{min-height:96px;resize:vertical}
+textarea:focus,input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(99,102,241,.25)}
+.rate-row{display:flex;gap:8px;flex-wrap:wrap}
+.rate-btn{font-size:24px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;width:52px;height:48px;cursor:pointer;filter:grayscale(1);opacity:.55;transition:.15s;font-family:inherit}
+.rate-btn.sel{filter:none;opacity:1;border-color:var(--acc);background:rgba(99,102,241,.16);transform:scale(1.05)}
+.type-row{display:flex;flex-wrap:wrap;gap:8px}
+.type-btn{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:8px 13px;font-size:.85rem;font-weight:600;cursor:pointer;font-family:inherit}
+.type-btn.sel{color:var(--text);border-color:var(--acc);background:rgba(99,102,241,.16)}
+.success{border:1px solid #14532d;background:rgba(52,211,153,.12);color:#a7f3d0;padding:12px 14px;border-radius:12px;margin-bottom:14px;font-size:.9rem}
+.steps{margin-left:20px;color:#cdd5e1;font-size:.9rem}
+.steps li{margin:7px 0}
+pre.code{background:#0a0e15;border:1px solid var(--line);border-radius:12px;padding:14px;overflow-x:auto;font-size:.78rem;color:#a5b4fc;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+/* modals */
+.overlay{position:fixed;inset:0;background:rgba(4,7,12,.72);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100;padding:16px}
+.overlay.open{display:flex}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:18px;max-width:540px;width:100%;max-height:90vh;overflow:auto;padding:22px}
+@media(max-width:560px){.overlay{align-items:flex-end;padding:0}.modal{border-radius:18px 18px 0 0;max-height:92vh}}
+.m-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px}
+.m-head h3{font-size:1.05rem}
+.x{background:none;border:none;color:var(--muted);font-size:1.1rem;cursor:pointer;padding:4px 9px;border-radius:8px;font-family:inherit}
+.x:hover{color:var(--text);background:var(--panel2)}
+.d-text{font-size:.95rem;color:#dbe2ec;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0;white-space:pre-wrap;word-break:break-word}
+.d-meta{font-size:.8rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:12px}
+.d-actions{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}
+.thanks{text-align:center;padding:14px 0}
+.thanks .t-ic{font-size:2.6rem;margin-bottom:8px}
+.thanks .btn{margin-top:16px}
+/* fab & toast */
+.fab{position:fixed;right:18px;bottom:18px;z-index:90;height:54px;padding:0 18px;border-radius:99px;border:none;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;box-shadow:0 10px 30px rgba(99,102,241,.4);display:flex;gap:8px;align-items:center;font-family:inherit;transition:transform .15s}
+.fab:hover{transform:translateY(-2px)}
+@media(max-width:430px){.fab .fab-t{display:none}.fab{padding:0 18px}}
+#toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%) translateY(16px);background:#1e293b;border:1px solid var(--line);color:var(--text);padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:200;font-size:.9rem;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+/* embed mode */
+body.embed .site-head,body.embed .fab{display:none}
+body.embed .wrap{max-width:780px;padding:14px}
+body.embed .tab-sec{min-height:calc(100vh - 28px)}
+</style>
+</head>
+<body>
 
+<header class="site-head">
+  <div class="head-in">
+    <div class="logo"><span class="ldot">💬</span> VibeFeedback</div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="demo">🧪 Демо-продукт</button>
+      <button class="tab-btn" data-tab="form">📝 Форма</button>
+      <button class="tab-btn" data-tab="dash">📊 Дашборд</button>
+      <button class="tab-btn" data-tab="backlog">🗂 Бэклог</button>
+      <button class="tab-btn" data-tab="help">❓ Справка</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="wrap">
+
+  <!-- ДЕМО-ПРОДУКТ -->
+  <section id="tab-demo" class="tab-sec show">
+    <div class="hero">
+      <span class="pill demo-pill">Демо-продукт · прототип</span>
+      <h1>TaskFlow — <span class="grad">задачи без хаоса</span></h1>
+      <p class="lead">Канбан-доски, автоматизации и отчёты для небольших команд. Это демонстрационная страница: представьте, что это ваш продукт, а в правом нижнем углу уже живёт виджет сбора обратной связи. Нажмите на него, отправьте отзыв — и посмотрите, как он сам превратится в карточку бэклога.</p>
+      <div class="hero-btns">
+        <button class="btn primary" id="cta-widget">💬 Оставить отзыв о продукте</button>
+        <button class="btn" data-goto="dash">📊 Посмотреть, что собралось</button>
+      </div>
+    </div>
+    <div class="features">
+      <div class="feat"><div class="ic">🗂</div><h3>Канбан-доски</h3><p>Задачи, подзадачи, дедлайны и drag-n-drop. Доска для команды собирается за две минуты.</p></div>
+      <div class="feat"><div class="ic">⚡️</div><h3>Автоматизации</h3><p>Правила «если-то»: письмо клиенту, смена статуса, назначение исполнителя — без кода.</p></div>
+      <div class="feat"><div class="ic">📊</div><h3>Отчёты</h3><p>Спринт-ретро, загрузка команды и экспорт в CSV. Метрики видны руководителю в один клик.</p></div>
+    </div>
+    <div class="pricing">
+      <div class="price-card"><h3>Старт</h3><div class="p">0 ₽</div><ul><li>До 3 участников</li><li>2 доски</li><li>Базовые отчёты</li></ul></div>
+      <div class="price-card"><h3>Команда</h3><div class="p">490 ₽ <span style="font-size:.85rem;color:var(--muted)">/ чел. в месяц</span></div><ul><li>Неограниченные доски</li><li>Автоматизации и интеграции</li><li>Экспорт и приоритетная поддержка</li></ul></div>
+    </div>
+    <p class="note-mini">Страница существует, чтобы протестировать виджет «как у себя в продукте». Данные хранятся локально в браузере.</p>
+  </section>
+
+  <!-- ФОРМА -->
+  <section id="tab-form" class="tab-sec">
+    <div class="form-grid">
+      <div class="panel">
+        <h2 class="sec">Форма обратной связи</h2>
+        <p class="sub">Так форму увидят пользователи. Встройте её в свой продукт через iframe (код справа) — ответы попадут в тот же бэклог.</p>
+        <div id="f-success" class="success" style="display:none"></div>
+        <div id="f-form"></div>
+      </div>
+      <div>
+        <div class="panel" style="margin-bottom:14px">
+          <h3 class="card-title">Встраивание в ваш продукт</h3>
+          <p class="tiny-note" style="margin-bottom:10px">Один файл — без бэкенда и сборки. Положите его на хостинг рядом со страницей продукта и вставьте:</p>
+          <pre class="code">&lt;!-- Форма целиком --&gt;
+&lt;iframe src="vibefeedback.html#embed"
+  style="width:100%;height:640px;
+  border:1px solid #e2e8f0;border-radius:14px"
+  loading="lazy" title="Форма обратной связи"&gt;&lt;/iframe&gt;</pre>
+        </div>
+        <div class="panel">
+          <h3 class="card-title">Как работает автоматизация</h3>
+          <ol class="steps">
+            <li>Пользователь оценивает продукт (эмодзи-шкала 1–5) и описывает опыт.</li>
+            <li>Скрипт сам определяет тип отзыва и ставит автотеги по ключевым словам.</li>
+            <li>Приоритет P0–P3 считается из типа и оценки: баг с оценкой 1–2 — это P0.</li>
+            <li>Отзыв сразу появляется карточкой в бэклоге, в колонке «Новые».</li>
+            <li>Команда двигает карточки по доске — метрики на дашборде обновляются сами.</li>
+            <li>Выгрузка CSV/JSON помогает перенести бэклог в Jira, Notion или другой трекер.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ДАШБОРД -->
+  <section id="tab-dash" class="tab-sec">
+    <div class="panel" style="margin-bottom:14px">
+      <div class="sec-row">
+        <div>
+          <h2 class="sec" style="margin-bottom:4px">Дашборд обратной связи</h2>
+          <p class="sub">Каждый отзыв из виджета или формы попадает сюда мгновенно — данные хранятся в браузере.</p>
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn sm" onclick="exportCSV()">⬇ CSV</button>
+          <button class="btn sm" onclick="exportJSON()">⬇ JSON</button>
+        </div>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="k-total">0</div><div class="l">Всего отзывов</div></div>
+      <div class="kpi"><div class="v" id="k-week">0</div><div class="l">За последние 7 дней</div></div>
+      <div class="kpi"><div class="v" id="k-avg">—</div><div class="l">Средняя оценка</div></div>
+      <div class="kpi"><div class="v" id="k-nps">—</div><div class="l">Положительные оценки (4–5)</div></div>
+      <div class="kpi"><div class="v" id="k-bugs">0%</div><div class="l">Доля багов</div></div>
+    </div>
+    <div class="dash-grid">
+      <div class="panel"><h3 class="card-title">Динамика отзывов за 14 дней</h3><div id="line-wrap"></div></div>
+      <div class="panel"><h3 class="card-title">Отзывы по типам</h3><div id="type-bars"></div></div>
+      <div class="panel"><h3 class="card-title">Топ-темы (автотеги)</h3><div id="top-tags" class="tagwrap"></div><p class="tiny-note" style="margin-top:12px">Теги проставляются автоматически по ключевым словам из текста отзыва.</p></div>
+      <div class="panel"><h3 class="card-title">Последние отзывы</h3><div id="recent-list" class="reclist"></div></div>
+    </div>
+  </section>
+
+  <!-- БЭКЛОГ -->
+  <section id="tab-backlog" class="tab-sec">
+    <div class="panel" style="margin-bottom:14px">
+      <h2 class="sec">Бэклог из обратной связи</h2>
+      <p class="sub">Каждый новый отзыв автоматически становится карточкой в колонке «Новые» — с тегами и приоритетом. Перетаскивайте карточки между колонками или меняйте статус внутри карточки.</p>
+      <div class="toolbar">
+        <input type="text" id="f-search" placeholder="🔍 Поиск по тексту, тегам, email">
+        <select id="f-type">
+          <option value="all">Все типы</option>
+          <option value="idea">💡 Идеи</option>
+          <option value="bug">🐛 Баги</option>
+          <option value="praise">❤️ Похвалы</option>
+          <option value="question">❓ Вопросы</option>
+        </select>
+        <select id="f-priority">
+          <option value="all">Любой приоритет</option>
+          <option value="p0">P0 · критично</option>
+          <option value="p1">P1 · высокий</option>
+          <option value="p2">P2 · средний</option>
+          <option value="p3">P3 · низкий</option>
+        </select>
+        <div class="toolbar-actions">
+          <button class="btn sm" onclick="exportCSV()">⬇ CSV</button>
+          <button class="btn sm" onclick="exportJSON()">⬇ JSON</button>
+          <label class="btn sm">⬆ Импорт<input type="file" id="import-file" accept=".json,application/json" hidden onchange="importJSON(this)"></label>
+          <button class="btn sm" onclick="loadDemo()">🎲 Демо-данные</button>
+          <button class="btn sm danger" onclick="clearAll()" title="Удалить все данные">🗑</button>
+        </div>
+      </div>
+    </div>
+    <div class="kanban-scroll">
+      <div class="kanban">
+        <div class="kcol"><div class="kcol-head"><span><i class="kdot" style="background:#38bdf8"></i>Новые</span><span class="cnt" id="cnt-new">0</span></div><div class="kcol-body" id="col-new" data-status="new"></div></div>
+        <div class="kcol"><div class="kcol-head"><span><i class="kdot" style="background:#f59e0b"></i>В работе</span><span class="cnt" id="cnt-progress">0</span></div><div class="kcol-body" id="col-progress" data-status="progress"></div></div>
+        <div class="kcol"><div class="kcol-head"><span><i class="kdot" style="background:#34d399"></i>Готово</span><span class="cnt" id="cnt-done">0</span></div><div class="kcol-body" id="col-done" data-status="done"></div></div>
+        <div class="kcol"><div class="kcol-head"><span><i class="kdot" style="background:#6b7280"></i>Отклонено</span><span class="cnt" id="cnt-rejected">0</span></div><div class="kcol-body" id="col-rejected" data-status="rejected"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- СПРАВКА -->
+  <section id="tab-help" class="tab-sec">
+    <div class="panel" style="margin-bottom:14px">
+      <h2 class="sec">Как пользоваться</h2>
+      <p class="sub">VibeFeedback — форма сбора обратной связи для ваших продуктов и автоматический бэклог из отзывов. Всё в одном HTML-файле, без сервера: данные хранятся локально в вашем браузере.</p>
+      <h3 class="card-title">Быстрый старт: собрать первый отзыв</h3>
+      <ol class="steps">
+        <li>Вкладка «Демо-продукт» — тестовая страница, где виджет уже «встроен в продукт». Нажмите кнопку 💬 «Отзыв» в правом нижнем углу экрана.</li>
+        <li>В открывшемся виджете выберите оценку (эмодзи от 😡 до 😍), тип отзыва (идея / баг / похвала / вопрос) и напишите текст. Нажмите «Отправить отзыв → в бэклог».</li>
+        <li>Откройте вкладку «Бэклог»: ваш отзыв уже карточкой в колонке «Новые», теги и приоритет P0–P3 проставлены автоматически (баг с низкой оценкой получает P0).</li>
+        <li>Перетащите карточку мышью в «В работе» или «Готово». На телефоне: коснитесь карточки и смените статус в поле «Статус».</li>
+        <li>Вкладка «Дашборд» сама считает метрики: среднюю оценку, долю положительных оценок (4–5), динамику за 14 дней и топ-темы отзывов.</li>
+      </ol>
+    </div>
+    <div class="panel" style="margin-bottom:14px">
+      <h3 class="card-title">Встроить форму в свой продукт</h3>
+      <ol class="steps">
+        <li>Скачайте файл vibefeedback.html — он работает без установки и сборки: откройте его с диска на компьютере или положите на любой хостинг.</li>
+        <li>Вкладка «Форма» → скопируйте iframe-код и вставьте на страницу своего сайта. Откроется компактная форма (режим #embed) без шапки и меню, только поля.</li>
+        <li>Отзывы пользователей смотрите во вкладке «Бэклог», затем выгружайте кнопками ⬇ CSV или ⬇ JSON — файл откроется в Excel, Jira, Notion.</li>
+        <li>Кнопка «🎲 Демо-данные» наполняет доску примерами, кнопка 🗑 полностью очищает данные.</li>
+      </ol>
+    </div>
+    <div class="panel">
+      <h3 class="card-title">Важно знать</h3>
+      <ol class="steps">
+        <li>Отзывы хранятся в браузере на этом устройстве (localStorage). Очистка данных сайта удалит бэклог — периодически выгружайте CSV.</li>
+        <li>Если вы открыли файл во встроенном предпросмотре приложения и он отображается со сдвигом — скачайте файл и откройте его в обычном браузере (Safari / Chrome).</li>
+        <li>Это прототип для быстрой проверки гипотезы: отзывы пока не уходят на сервер. Чтобы собирать отклик реальных пользователей с разных устройств, понадобится бэкенд или вебхук — при необходимости он подключается к этой же форме.</li>
+      </ol>
+    </div>
+  </section>
+
+</div>
+</main>
+
+<!-- ПЛАВАЮЩИЙ ВИДЖЕТ -->
+<button class="fab" id="fab" aria-label="Оставить отзыв">💬<span class="fab-t">Отзыв</span></button>
+<div class="overlay" id="widget-overlay">
+  <div class="modal" role="dialog" aria-label="Обратная связь">
+    <div class="m-head"><h3>💬 Обратная связь</h3><button class="x" onclick="closeOverlay('widget-overlay')">✕</button></div>
+    <div id="widget-body"></div>
+  </div>
+</div>
+
+<!-- КАРТОЧКА ОТЗЫВА -->
+<div class="overlay" id="detail-overlay">
+  <div class="modal" role="dialog" aria-label="Карточка отзыва">
+    <div class="m-head"><h3>Карточка отзыва</h3><button class="x" onclick="closeOverlay('detail-overlay')">✕</button></div>
+    <div id="detail-body"></div>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* ===== Константы и состояние ===== */
+const KEY='vibefeedback_v1';
+const TYPES={
+ idea:{l:'Идея',i:'💡',c:'#a855f7'},
+ bug:{l:'Баг',i:'🐛',c:'#ef4444'},
+ praise:{l:'Похвала',i:'❤️',c:'#ec4899'},
+ question:{l:'Вопрос',i:'❓',c:'#38bdf8'}
+};
+const STATUS={new:{l:'Новые'},progress:{l:'В работе'},done:{l:'Готово'},rejected:{l:'Отклонено'}};
+const PRIORITY={p0:{l:'P0 · критично',c:'#ef4444'},p1:{l:'P1 · высокий',c:'#f59e0b'},p2:{l:'P2 · средний',c:'#38bdf8'},p3:{l:'P3 · низкий',c:'#6b7280'}};
+const TAG_RULES=[
+ [/(медленн|тормоз|грузит|загруз|производ|скорост|лаг)/i,'Производительность'],
+ [/(дизайн|интерфейс|кнопк|верстк|ui|экран|шрифт|цвет|темн|тёмн|тему|тема)/i,'Интерфейс'],
+ [/(цен|тариф|плат|оплат|дорог|подписк|бесплатн)/i,'Оплата'],
+ [/(вход|логин|регистр|парол|авторизац|аккаунт|google)/i,'Авторизация'],
+ [/(ошибк|падает|краш|не работает|баг|слома|пуст)/i,'Ошибки'],
+ [/(экспорт|csv|выгрузк|импорт|backup|jira|интеграц)/i,'Интеграции'],
+ [/(мобильн|телефон|iphone|айфон|android|приложен|офлайн|сети)/i,'Мобильные'],
+ [/(уведомл|email|почт|пуш|письм|telegram|чат)/i,'Уведомления'],
+ [/(отчет|отчёт|график|аналитик|метрик|burndown)/i,'Аналитика'],
+ [/(команд|участник|совместн|приглас|share|доступ)/i,'Коллаборация'],
+ [/(напомин|дедлайн|календар|планир)/i,'Планирование'],
+ [/(шаблон|проект|колонк|доск)/i,'Доски']
+];
+let state={items:[]};
+let ui={tab:'demo',search:'',type:'all',priority:'all',dragId:null};
+
+/* ===== Утилиты ===== */
+const uid=function(){return 'fb_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)};
+const esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+const cut=function(s,n){s=String(s==null?'':s);return s.length>n?s.slice(0,n)+'…':s};
+function txt(id,v){const el=document.getElementById(id);if(el)el.textContent=v}
+function fmtDate(ts){
+ const d=new Date(ts);
+ return d.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+}
+function autoTags(t){
+ const found=[];
+ for(let i=0;i<TAG_RULES.length;i++){
+  if(TAG_RULES[i][0].test(t)&&found.indexOf(TAG_RULES[i][1])===-1)found.push(TAG_RULES[i][1]);
+  if(found.length>=3)break;
+ }
+ return found;
+}
+function autoPriority(type,rating){
+ const r=(typeof rating==='number'&&rating>0)?rating:null;
+ if(type==='bug'&&r!==null&&r<=2)return 'p0';
+ if(type==='bug'||(r!==null&&r<=2))return 'p1';
+ if(type==='praise')return 'p3';
+ return 'p2';
+}
+function pageLabel(){return {demo:'TaskFlow · демо',form:'Форма',dash:'Дашборд',backlog:'Бэклог'}[ui.tab]||'—'}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(e){toast('Не удалось сохранить данные. Возможно, память браузера заполнена.');return false}}
+function load(){
+ try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&Array.isArray(p.items))state=p}}catch(e){}
+ if(!state.items.length){state={items:seed()};save()}
+}
+
+/* ===== Демо-данные ===== */
+function seed(){
+ const S=[
+  [0,9,'bug',1,'Приложение падает при открытии доски с 50+ задачами — приходится перезагружать страницу','maks@corp.ru','Канбан-доска','progress'],
+  [0,11,'idea',4,'Добавьте тёмную тему по расписанию: вечером яркий интерфейс сильно режет глаза','olga@gmail.com','Настройки','new'],
+  [0,15,'question',null,'А можно массово переносить задачи между проектами, а не по одной?','petr@team.io','Канбан-доска','new'],
+  [1,10,'praise',5,'Переехали с Trello за один вечер. Автоматизации и бэклог — топ, команде зашло!','anna@startup.dev','Главная','done'],
+  [1,17,'bug',2,'Экспорт CSV в Safari отдаёт пустой файл, в Chrome всё работает','kirill@mac.com','Отчёты','new'],
+  [2,12,'idea',5,'Хочется drag-n-drop прямо в календарь, чтобы планировать неделю визуально','olga@gmail.com','Главная','progress'],
+  [2,18,'bug',1,'После последнего обновления уведомления приходят с задержкой в час','maks@corp.ru','Канбан-доска','new'],
+  [3,9,'question',3,'Планируете ли интеграцию с Telegram, чтобы задачи прилетали прямо в чат?','denis@freelance.ru','Главная','new'],
+  [3,13,'idea',3,'Сделайте шаблоны проектов: каждый раз собираем доску из одних и тех же колонок','anna@startup.dev','Главная','new'],
+  [4,11,'praise',4,'Веду курс в универе — интерфейс понятен без инструкций, это большая редкость','lena@list.ru','Форма','new'],
+  [4,16,'bug',2,'На iPhone клавиатура перекрывает поле комментария, невозможно печатать','kirill@mac.com','Канбан-доска','new'],
+  [5,10,'idea',4,'Дайте назначать дедлайны с напоминанием за день и за час до сдачи','olga@gmail.com','Настройки','new'],
+  [6,14,'question',null,'Есть ли лимит на число участников в бесплатном тарифе?','petr@team.io','Прайсинг','new'],
+  [6,19,'bug',3,'Иконка фильтра съезжает вниз при узком окне браузера','denis@freelance.ru','Канбан-доска','done'],
+  [7,10,'praise',5,'Отчёты по спринту выгружаем клиенту напрямую — экономит час каждую пятницу','anna@startup.dev','Отчёты','done'],
+  [8,12,'idea',3,'Добавьте цветные теги и фильтрацию по ним прямо на доске','olga@gmail.com','Канбан-доска','progress'],
+  [9,15,'bug',1,'Не работает вход через Google: крутится спиннер и сбрасывает форму','maks@corp.ru','Главная','new'],
+  [10,11,'question',4,'Можно ли отключить автосохранение черновиков? Мешает при ревью','kirill@mac.com','Настройки','rejected'],
+  [11,13,'idea',4,'Хотим видеть burndown-график прямо на доске, без перехода в отчёты','anna@startup.dev','Канбан-доска','new'],
+  [12,10,'praise',4,'Саппорт отвечает быстро, баг с экспортом починили за день. Респект команде','lena@list.ru','Форма','new'],
+  [13,16,'bug',2,'Кнопка «Создать задачу» уезжает за край экрана на мобильной версии','denis@freelance.ru','Канбан-доска','new'],
+  [15,9,'idea',5,'Нужен экспорт бэклога в Jira, иначе двойная работа у тимлида','petr@team.io','Бэклог','new'],
+  [17,12,'question',3,'Будет ли офлайн-режим? В метро без сети приложение бесполезно','kirill@mac.com','Главная','new'],
+  [19,14,'praise',5,'Внедрили в двух командах, скорость планирования выросла втрое. Продолжайте!','anna@startup.dev','Главная','done']
+ ];
+ return S.map(function(r,i){
+  const d=new Date();d.setDate(d.getDate()-r[0]);d.setHours(r[1],(i*17)%60,0,0);
+  return {id:uid()+'_'+i,ts:d.getTime(),type:r[2],rating:r[3],text:r[4],email:r[5],page:r[6],status:r[7],tags:autoTags(r[4]),priority:autoPriority(r[2],r[3])};
+ });
+}
+
+/* ===== Добавление отзыва ===== */
+function addFeedback(d){
+ const it={id:uid(),ts:Date.now(),type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—',tags:autoTags(d.text),status:'new',priority:autoPriority(d.type,d.rating)};
+ state.items.push(it);save();renderAll();
+ toast('Спасибо! Отзыв ушёл в бэклог ✅');
+ return it;
+}
+
+/* ===== Формы (виджет и страница) ===== */
+function formHTML(pfx){
+ const rates=['😡','😕','😐','🙂','😍'];
+ const rateBtns=rates.map(function(e,i){return '<button type="button" class="rate-btn" data-v="'+(i+1)+'" aria-label="Оценка '+(i+1)+'">'+e+'</button>'}).join('');
+ const typeBtns=Object.keys(TYPES).map(function(k){return '<button type="button" class="type-btn'+(k==='idea'?' sel':'')+'" data-t="'+k+'">'+TYPES[k].i+' '+TYPES[k].l+'</button>'}).join('');
+ return '<div class="field"><label>Как настроение после работы с продуктом?</label><div class="rate-row">'+rateBtns+'</div></div>'+
+ '<div class="field"><label>Что это было?</label><div class="type-row">'+typeBtns+'</div></div>'+
+ '<div class="field"><label>Расскажите подробнее</label><textarea id="'+pfx+'-text" placeholder="Что понравилось, что сломалось, чего не хватает…"></textarea></div>'+
+ '<div class="field"><label>Email — необязательно, ответим, если нужно</label><input type="email" id="'+pfx+'-email" placeholder="you@company.ru"></div>'+
+ '<button type="button" class="btn primary wide go">Отправить отзыв → в бэклог</button>'+
+ '<p class="tiny-note" style="margin-top:10px">Отзыв автоматически получит теги и приоритет и появится в разделе «Бэклог».</p>';
+}
+function bindForm(pfx,onDone){
+ let rating=0,type='idea';
+ const root=document.getElementById(pfx+'-form');
+ root.addEventListener('click',function(e){
+  const rb=e.target.closest('.rate-btn');
+  if(rb){rating=+rb.dataset.v;root.querySelectorAll('.rate-btn').forEach(function(x,i){x.classList.toggle('sel',i<rating)});return}
+  const tb=e.target.closest('.type-btn');
+  if(tb){type=tb.dataset.t;root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x===tb)})}
+ });
+ root.querySelector('.go').addEventListener('click',function(){
+  const text=document.getElementById(pfx+'-text').value.trim();
+  if(text.length<3){toast('Расскажите чуть подробнее — хотя бы пару слов 🙂');return}
+  const email=document.getElementById(pfx+'-email').value.trim();
+  if(email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){toast('Проверьте адрес электронной почты.');document.getElementById(pfx+'-email').focus();return}
+  const it=addFeedback({type:type,rating:rating||null,text:text,email:email,page:pageLabel()});
+  rating=0;type='idea';
+  document.getElementById(pfx+'-text').value='';
+  document.getElementById(pfx+'-email').value='';
+  root.querySelectorAll('.rate-btn').forEach(function(x){x.classList.remove('sel')});
+  root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x.dataset.t==='idea')});
+  if(onDone)onDone(it);
+ });
+}
+function initWidget(){
+ document.getElementById('widget-body').innerHTML='<div id="w-form">'+formHTML('w')+'</div>';
+ bindForm('w',function(it){
+  document.getElementById('widget-body').innerHTML=
+   '<div class="thanks"><div class="t-ic">🎉</div><p><b>Спасибо! Отзыв уже в бэклоге.</b></p>'+
+   '<p class="tiny-note" style="margin-top:6px">Тип: '+TYPES[it.type].l+' · Приоритет: '+PRIORITY[it.priority].l+
+   ((it.tags&&it.tags.length)?' · Теги: '+it.tags.map(esc).join(', '):'')+'</p>'+
+   '<button class="btn primary" onclick="closeOverlay(\'widget-overlay\')">Закрыть</button></div>';
+ });
+}
+function openWidget(){initWidget();openOverlay('widget-overlay')}
+
+/* ===== Дашборд ===== */
+function renderAll(){renderDash();renderBacklog()}
+function renderDash(){
+ const items=state.items,now=Date.now();
+ const week=items.filter(function(it){return now-it.ts<7*864e5}).length;
+ const rated=items.filter(function(it){return it.rating});
+ const avg=rated.length?rated.reduce(function(s,it){return s+it.rating},0)/rated.length:0;
+ const positive=rated.filter(function(it){return it.rating>=4}).length;
+ const positiveRate=rated.length?Math.round(positive/rated.length*100):null;
+ const bugs=items.filter(function(it){return it.type==='bug'}).length;
+ txt('k-total',String(items.length));
+ txt('k-week',String(week));
+ txt('k-avg',rated.length?avg.toFixed(1)+' ★':'—');
+ txt('k-nps',positiveRate===null?'—':positiveRate+'%');
+ txt('k-bugs',items.length?Math.round(bugs/items.length*100)+'%':'0%');
+ const counts=Object.keys(TYPES).map(function(k){return {k:k,n:items.filter(function(it){return it.type===k}).length}});
+ const mx=Math.max(1,Math.max.apply(null,counts.map(function(c){return c.n})));
+ document.getElementById('type-bars').innerHTML=counts.map(function(c){
+  return '<div class="hbar-row"><div class="hbar-label">'+TYPES[c.k].i+' '+TYPES[c.k].l+'</div>'+
+  '<div class="hbar-track"><div class="hbar-fill" style="width:'+(c.n/mx*100)+'%"></div></div>'+
+  '<div class="hbar-num">'+c.n+'</div></div>';
+ }).join('');
+ document.getElementById('line-wrap').innerHTML=lineChart(items);
+ const tagMap={};
+ items.forEach(function(it){(it.tags||[]).forEach(function(t){tagMap[t]=(tagMap[t]||0)+1})});
+ const tags=Object.keys(tagMap).map(function(k){return [k,tagMap[k]]}).sort(function(a,b){return b[1]-a[1]}).slice(0,8);
+ document.getElementById('top-tags').innerHTML=tags.length?
+  tags.map(function(t){return '<span class="chip">'+esc(t[0])+' <span class="n">'+t[1]+'</span></span>'}).join(''):
+  '<p class="tiny-note">Пока нет тегов — они появятся автоматически из текстов отзывов.</p>';
+ const rec=items.slice().sort(function(a,b){return b.ts-a.ts}).slice(0,6);
+ document.getElementById('recent-list').innerHTML=rec.length?rec.map(recRow).join(''):'<p class="tiny-note">Отзывов пока нет. Отправьте первый через виджет 💬</p>';
+}
+function recRow(it){
+ const T=TYPES[it.type]||TYPES.idea;
+ return '<div class="rec-row"><span class="badge rec-badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+
+ '<div class="rec-txt"><div class="t">'+esc(cut(it.text,90))+'</div><div class="d">'+fmtDate(it.ts)+
+ (it.rating?' · '+'★'.repeat(it.rating):'')+(it.page?' · '+esc(it.page):'')+'</div></div></div>';
+}
+function lineChart(items){
+ const days=[];
+ for(let i=13;i>=0;i--){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push(d.getTime())}
+ const counts=days.map(function(t){return items.filter(function(it){const d=new Date(it.ts);d.setHours(0,0,0,0);return d.getTime()===t}).length});
+ const W=640,H=230,L=30,R=12,TP=14,B=34,max=Math.max(1,Math.max.apply(null,counts));
+ const X=function(i){return L+i*(W-L-R)/13}, Y=function(v){return TP+(H-TP-B)*(1-v/max)};
+ const pts=counts.map(function(v,i){return X(i)+','+Y(v)}).join(' ');
+ const area='M'+X(0)+','+Y(counts[0])+' '+counts.map(function(v,i){return 'L'+X(i)+','+Y(v)}).join(' ')+' L'+X(13)+','+(H-B)+' L'+X(0)+','+(H-B)+' Z';
+ const step=max>6?Math.ceil(max/4):max>2?2:1;
+ const ticks=[];for(let v=0;v<=max;v+=step)ticks.push(v);if(ticks[ticks.length-1]!==max)ticks.push(max);
+ let g='';
+ ticks.forEach(function(v){
+  g+='<line x1="'+L+'" y1="'+Y(v)+'" x2="'+(W-R)+'" y2="'+Y(v)+'" stroke="#253046" stroke-dasharray="3 4"/>'+
+  '<text x="'+(L-7)+'" y="'+(Y(v)+4)+'" fill="#93a0b5" font-size="10" text-anchor="end">'+v+'</text>';
+ });
+ const labels=days.map(function(t,i){
+  if(i%3&&i!==13)return '';
+  const d=new Date(t);
+  return '<text x="'+X(i)+'" y="'+(H-B+18)+'" fill="#93a0b5" font-size="10" text-anchor="middle">'+d.getDate()+'.'+String(d.getMonth()+1).padStart(2,'0')+'</text>';
+ }).join('');
+ const dots=counts.map(function(v,i){
+  return '<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3.5" fill="#a855f7"><title>'+new Date(days[i]).toLocaleDateString('ru-RU')+': '+v+'</title></circle>';
+ }).join('');
+ return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block" role="img" aria-label="Динамика отзывов за 14 дней">'+
+  '<defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#a855f7" stop-opacity="0"/></linearGradient></defs>'+
+  g+'<path d="'+area+'" fill="url(#lg)" opacity=".3"/>'+
+  '<polyline points="'+pts+'" fill="none" stroke="#a855f7" stroke-width="2.5" stroke-linejoin="round"/>'+dots+labels+'</svg>';
+}
+
+/* ===== Бэклог (канбан) ===== */
+function renderBacklog(){
+ const f=state.items.filter(function(it){
+  if(ui.type!=='all'&&it.type!==ui.type)return false;
+  if(ui.priority!=='all'&&it.priority!==ui.priority)return false;
+  if(ui.search){
+   const q=ui.search.toLowerCase();
+   const hay=(it.text+' '+(it.tags||[]).join(' ')+' '+(it.email||'')).toLowerCase();
+   if(hay.indexOf(q)===-1)return false;
+  }
+  return true;
+ });
+ ['new','progress','done','rejected'].forEach(function(st){
+  const list=f.filter(function(it){return (it.status||'new')===st}).sort(function(a,b){
+   const pa=a.priority||'p2',pb=b.priority||'p2';
+   if(pa>pb)return 1;if(pa<pb)return -1;return b.ts-a.ts;
+  });
+  document.getElementById('col-'+st).innerHTML=list.length?list.map(card).join(''):'<div class="empty-col">пусто</div>';
+  txt('cnt-'+st,String(list.length));
+ });
+}
+function card(it){
+ const T=TYPES[it.type]||TYPES.idea;
+ const P=PRIORITY[it.priority||'p2'];
+ const stars=it.rating?'<span class="stars small">'+'★'.repeat(it.rating)+'</span>':'';
+ const tags=(it.tags||[]).length?'<div class="tagline">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'';
+ return '<div class="kcard" draggable="true" data-id="'+it.id+'" onclick="openDetail(\''+it.id+'\')">'+
+  '<div class="kcard-top"><span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
+  '<div class="txt">'+esc(cut(it.text,110))+'</div>'+tags+
+  '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l.split(' · ')[0]+'</span></div></div>';
+}
+function setStatus(id,st){
+ const it=state.items.find(function(x){return x.id===id});
+ if(!it||!STATUS[st])return;
+ it.status=st;save();renderAll();
+ toast('Карточка → «'+STATUS[st].l+'»');
+}
+function openDetail(id){
+ const it=state.items.find(function(x){return x.id===id});
+ if(!it)return;
+ const T=TYPES[it.type]||TYPES.idea;
+ const stars=it.rating?'<span class="stars">'+'★'.repeat(it.rating)+'<span style="color:#4b5563">'+'★'.repeat(5-it.rating)+'</span></span>':'<span class="tiny-note">без оценки</span>';
+ const stOpts=Object.keys(STATUS).map(function(k){return '<option value="'+k+'"'+(k===(it.status||'new')?' selected':'')+'>'+STATUS[k].l+'</option>'}).join('');
+ const prOpts=Object.keys(PRIORITY).map(function(k){return '<option value="'+k+'"'+(k===(it.priority||'p2')?' selected':'')+'>'+PRIORITY[k].l+'</option>'}).join('');
+ document.getElementById('detail-body').innerHTML=
+  '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'+
+  '<span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
+  '<div class="d-text">'+esc(it.text)+'</div>'+
+  '<div class="d-meta"><span>📅 '+fmtDate(it.ts)+'</span><span>📄 '+esc(it.page||'—')+'</span>'+(it.email?'<span>✉️ '+esc(it.email)+'</span>':'')+'</div>'+
+  ((it.tags||[]).length?'<div class="tagline" style="margin-bottom:12px">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'')+
+  '<div class="field"><label>Статус</label><select id="d-status">'+stOpts+'</select></div>'+
+  '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select></div>'+
+  '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
+  '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
+  '<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button></div>';
+ openOverlay('detail-overlay');
+}
+function saveDetail(id){
+ const it=state.items.find(function(x){return x.id===id});
+ if(!it)return;
+ it.status=document.getElementById('d-status').value;
+ it.priority=document.getElementById('d-priority').value;
+ it.tags=document.getElementById('d-tags').value.split(',').map(function(s){return s.trim()}).filter(Boolean);
+ save();closeOverlay('detail-overlay');renderAll();
+ toast('Карточка обновлена ✅');
+}
+function delItem(id){
+ if(!confirm('Удалить отзыв из бэклога?'))return;
+ state.items=state.items.filter(function(x){return x.id!==id});
+ save();closeOverlay('detail-overlay');renderAll();
+ toast('Удалено');
+}
+
+/* ===== Экспорт / импорт ===== */
+function csvCell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'}
+function download(name,content,mime){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([content],{type:mime}));
+ a.download=name;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+}
+function exportCSV(){
+ const head=['id','дата','тип','оценка','статус','приоритет','страница','email','теги','текст'];
+ const rows=state.items.map(function(it){
+  return [it.id,fmtDate(it.ts),(TYPES[it.type]||TYPES.idea).l,it.rating||'',(STATUS[it.status||'new']).l,(PRIORITY[it.priority||'p2']).l,it.page||'',it.email||'',(it.tags||[]).join(', '),it.text].map(csvCell).join(';');
+ });
+ download('feedback-backlog.csv','\ufeff'+head.map(csvCell).join(';')+'\r\n'+rows.join('\r\n'),'text/csv;charset=utf-8');
+ toast('CSV выгружен — можно перенести в Jira или Notion ✅');
+}
+function exportJSON(){
+ download('feedback-backlog.json',JSON.stringify({exported:new Date().toISOString(),items:state.items},null,2),'application/json');
+ toast('JSON выгружен ✅');
+}
+function importJSON(inp){
+ const f=inp.files&&inp.files[0];
+ if(!f)return;
+ if(f.size>2*1024*1024){toast('Файл слишком большой. Максимальный размер — 2 МБ.');inp.value='';return}
+ const r=new FileReader();
+ r.onload=function(){
+  try{
+   const data=JSON.parse(r.result);
+   const arr=Array.isArray(data)?data:data.items;
+   if(!Array.isArray(arr))throw new Error('В JSON не найден массив items');
+   if(arr.length>5000)throw new Error('В одном файле допускается не более 5000 записей');
+   let added=0,skipped=0;
+   const known=new Set(state.items.map(function(it){return String(it.id)}));
+   arr.forEach(function(x){
+    if(!x||typeof x!=='object'||Array.isArray(x)){skipped++;return}
+    const textValue=typeof x.text==='string'?x.text.trim():'';
+    if(textValue.length<3||textValue.length>10000){skipped++;return}
+    const rating=(x.rating===null||x.rating===''||typeof x.rating==='undefined')?null:Number(x.rating);
+    if(rating!==null&&(!Number.isInteger(rating)||rating<1||rating>5)){skipped++;return}
+    const type=TYPES[x.type]?x.type:'idea';
+    const status=STATUS[x.status]?x.status:'new';
+    const priority=PRIORITY[x.priority]?x.priority:autoPriority(type,rating);
+    const email=typeof x.email==='string'?x.email.trim():'';
+    if(email&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254)){skipped++;return}
+    const sourceId=typeof x.id==='string'&&x.id.length<=100?x.id:'';
+    if(sourceId&&known.has(sourceId)){skipped++;return}
+    const id=sourceId||uid();
+    known.add(id);
+    const ts=Number(x.ts);
+    const tags=Array.isArray(x.tags)?x.tags.filter(function(t){return typeof t==='string'}).map(function(t){return t.trim().slice(0,60)}).filter(Boolean).slice(0,20):autoTags(textValue);
+    state.items.push({id:id,ts:Number.isFinite(ts)&&ts>0?ts:Date.now(),type:type,rating:rating,text:textValue,email:email,page:typeof x.page==='string'?x.page.slice(0,200):'импорт',tags:tags,status:status,priority:priority});
+    added++;
+   });
+   save();renderAll();
+   toast('Импортировано: '+added+'; пропущено: '+skipped+'.');
+  }catch(e){toast('Ошибка импорта: '+(e.message||'проверьте JSON-файл'))}
+ };
+ r.onerror=function(){toast('Не удалось прочитать файл.')};
+ r.readAsText(f);
+ inp.value='';
+}
+function loadDemo(){state={items:seed()};save();renderAll();toast('Демо-данные загружены 🎲')}
+function clearAll(){
+ if(confirm('Удалить все отзывы и очистить бэклог?')){state={items:[]};save();renderAll();toast('Данные очищены')}
+}
+
+/* ===== Навигация, оверлеи, тосты ===== */
+function switchTab(name){
+ ui.tab=name;
+ document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.toggle('active',b.dataset.tab===name)});
+ document.querySelectorAll('.tab-sec').forEach(function(s){s.classList.toggle('show',s.id==='tab-'+name)});
+ if(name==='dash')renderDash();
+ if(name==='backlog')renderBacklog();
+ window.scrollTo({top:0});
+ try{history.replaceState(null,'','#'+name)}catch(e){}
+}
+function applyEmbed(){
+ const h=location.hash;
+ if(h==='#embed'||h==='#form'){
+  document.body.classList.add('embed');
+  const grid=document.querySelector('#tab-form .form-grid');
+  const aside=document.querySelector('#tab-form .form-grid > div:last-child');
+  if(grid)grid.style.gridTemplateColumns='1fr';
+  if(aside)aside.style.display='none';
+  switchTab('form');
+ }else if(h==='#dash'||h==='#backlog'||h==='#demo'){
+  switchTab(h.slice(1));
+ }
+}
+function openOverlay(id){document.getElementById(id).classList.add('open')}
+function closeOverlay(id){document.getElementById(id).classList.remove('open')}
+let toastT=null;
+function toast(m){
+ const t=document.getElementById('toast');
+ t.textContent=m;t.classList.add('show');
+ if(toastT)clearTimeout(toastT);
+ toastT=setTimeout(function(){t.classList.remove('show')},2600);
+}
+
+/* ===== Статические обработчики ===== */
+function bindStatic(){
+ document.querySelectorAll('.tab-btn').forEach(function(b){b.addEventListener('click',function(){switchTab(b.dataset.tab)})});
+ document.querySelectorAll('[data-goto]').forEach(function(b){b.addEventListener('click',function(){switchTab(b.dataset.goto)})});
+ document.getElementById('fab').addEventListener('click',openWidget);
+ const cta=document.getElementById('cta-widget');
+ if(cta)cta.addEventListener('click',openWidget);
+ document.getElementById('f-search').addEventListener('input',function(e){ui.search=e.target.value;renderBacklog()});
+ document.getElementById('f-type').addEventListener('change',function(e){ui.type=e.target.value;renderBacklog()});
+ document.getElementById('f-priority').addEventListener('change',function(e){ui.priority=e.target.value;renderBacklog()});
+ document.querySelectorAll('.kcol-body').forEach(function(el){
+  el.addEventListener('dragover',function(e){e.preventDefault();el.closest('.kcol').classList.add('over')});
+  el.addEventListener('dragleave',function(e){if(!el.contains(e.relatedTarget))el.closest('.kcol').classList.remove('over')});
+  el.addEventListener('drop',function(e){e.preventDefault();el.closest('.kcol').classList.remove('over');if(ui.dragId)setStatus(ui.dragId,el.dataset.status)});
+ });
+ document.addEventListener('dragstart',function(e){
+  const c=e.target.closest?e.target.closest('.kcard'):null;
+  if(c){ui.dragId=c.dataset.id;try{e.dataTransfer.setData('text/plain',c.dataset.id)}catch(err){}c.classList.add('dragging')}
+ });
+ document.addEventListener('dragend',function(){
+  ui.dragId=null;
+  document.querySelectorAll('.kcard.dragging').forEach(function(x){x.classList.remove('dragging')});
+ });
+ document.querySelectorAll('.overlay').forEach(function(o){
+  o.addEventListener('click',function(e){if(e.target===o)o.classList.remove('open')});
+ });
+ document.addEventListener('keydown',function(e){
+  if(e.key==='Escape')document.querySelectorAll('.overlay.open').forEach(function(o){o.classList.remove('open')});
+ });
+ window.addEventListener('hashchange',applyEmbed);
+}
+
+/* ===== Инициализация ===== */
+load();
+initWidget();
+document.getElementById('f-form').innerHTML=formHTML('f');
+bindForm('f',function(it){
+ const el=document.getElementById('f-success');
+ el.style.display='block';
+ el.innerHTML='✅ Отзыв принят: <b>'+TYPES[it.type].l+'</b> · приоритет <b>'+PRIORITY[it.priority].l+'</b>'+
+  ((it.tags&&it.tags.length)?' · теги: '+it.tags.map(esc).join(', '):'')+
+  '. Карточка уже ждёт в разделе «Бэклог».';
+});
+bindStatic();
+applyEmbed();
+renderAll();
+</script>
+</body>
+</html>
