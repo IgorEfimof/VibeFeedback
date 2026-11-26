@@ -485,7 +485,7 @@ function bindForm(pfx,onDone){
   const text=document.getElementById(pfx+'-text').value.trim();
   if(text.length<3){toast('Расскажите чуть подробнее — хотя бы пару слов 🙂');return}
   const email=document.getElementById(pfx+'-email').value.trim();
-  if(email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){toast('Проверьте адрес электронной почты.');document.getElementById(pfx+'-email').focus();return}
+  if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){toast('Проверьте адрес электронной почты.');document.getElementById(pfx+'-email').focus();return}
   const it=addFeedback({type:type,rating:rating||null,text:text,email:email,page:pageLabel()});
   rating=0;type='idea';
   document.getElementById(pfx+'-text').value='';
@@ -690,7 +690,7 @@ function importJSON(inp){
     const status=STATUS[x.status]?x.status:'new';
     const priority=PRIORITY[x.priority]?x.priority:autoPriority(type,rating);
     const email=typeof x.email==='string'?x.email.trim():'';
-    if(email&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254)){skipped++;return}
+    if(email&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)){skipped++;return}
     const sourceId=typeof x.id==='string'&&x.id.length<=100?x.id:'';
     if(sourceId&&known.has(sourceId)){skipped++;return}
     const id=sourceId||uid();
