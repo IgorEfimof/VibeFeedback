@@ -1,0 +1,12 @@
+name = "vibefeedback-api"
+main = "src/index.js"
+compatibility_date = "2026-11-26"
+
+[vars]
+ALLOWED_ORIGINS = "https://igorefimof.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vibefeedback-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
