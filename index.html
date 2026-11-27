@@ -329,9 +329,9 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
     <div class="panel">
       <h3 class="card-title">Важно знать</h3>
       <ol class="steps">
-        <li>Отзывы хранятся в браузере на этом устройстве (localStorage). Очистка данных сайта удалит бэклог — периодически выгружайте CSV.</li>
+        <li>Новые отзывы отправляются на сервер VibeFeedback и сохраняются в общей базе. Локальная копия также остаётся в этом браузере для работы интерфейса.</li>
         <li>Если вы открыли файл во встроенном предпросмотре приложения и он отображается со сдвигом — скачайте файл и откройте его в обычном браузере (Safari / Chrome).</li>
-        <li>Это прототип для быстрой проверки гипотезы: отзывы пока не уходят на сервер. Чтобы собирать отклик реальных пользователей с разных устройств, понадобится бэкенд или вебхук — при необходимости он подключается к этой же форме.</li>
+        <li>Серверная отправка работает при доступном интернете. Если сервер временно недоступен, отзыв останется только в локальной копии — повторите отправку позже.</li>
       </ol>
     </div>
   </section>
@@ -362,6 +362,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
 'use strict';
 /* ===== Константы и состояние ===== */
 const KEY='vibefeedback_v1';
+const API_URL='https://vibefeedback-api.rromanov2023.workers.dev';
 const TYPES={
  idea:{l:'Идея',i:'💡',c:'#a855f7'},
  bug:{l:'Баг',i:'🐛',c:'#ef4444'},
@@ -453,11 +454,24 @@ function seed(){
 }
 
 /* ===== Добавление отзыва ===== */
-function addFeedback(d){
- const it={id:uid(),ts:Date.now(),type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—',tags:autoTags(d.text),status:'new',priority:autoPriority(d.type,d.rating)};
- state.items.push(it);save();renderAll();
- toast('Спасибо! Отзыв ушёл в бэклог ✅');
- return it;
+async function addFeedback(d){
+ const localIt={id:uid(),ts:Date.now(),type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—',tags:autoTags(d.text),status:'new',priority:autoPriority(d.type,d.rating)};
+ let synced=false;
+ try{
+  const response=await fetch(API_URL+'/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—'})});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Server error');
+  localIt.id=result.id||localIt.id;
+  localIt.ts=result.created_at?Date.parse(result.created_at):localIt.ts;
+  localIt.tags=Array.isArray(result.tags)?result.tags:localIt.tags;
+  localIt.priority=result.priority||localIt.priority;
+  synced=true;
+ }catch(error){
+  console.warn('VibeFeedback server sync failed:',error);
+ }
+ state.items.push(localIt);save();renderAll();
+ toast(synced?'Спасибо! Отзыв сохранён на сервере и добавлен в бэклог ✅':'Отзыв сохранён только в этом браузере: сервер временно недоступен.');
+ return localIt;
 }
 
 /* ===== Формы (виджет и страница) ===== */
@@ -481,12 +495,12 @@ function bindForm(pfx,onDone){
   const tb=e.target.closest('.type-btn');
   if(tb){type=tb.dataset.t;root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x===tb)})}
  });
- root.querySelector('.go').addEventListener('click',function(){
+ root.querySelector('.go').addEventListener('click',async function(){
   const text=document.getElementById(pfx+'-text').value.trim();
   if(text.length<3){toast('Расскажите чуть подробнее — хотя бы пару слов 🙂');return}
   const email=document.getElementById(pfx+'-email').value.trim();
   if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){toast('Проверьте адрес электронной почты.');document.getElementById(pfx+'-email').focus();return}
-  const it=addFeedback({type:type,rating:rating||null,text:text,email:email,page:pageLabel()});
+  const it=await addFeedback({type:type,rating:rating||null,text:text,email:email,page:pageLabel()});
   rating=0;type='idea';
   document.getElementById(pfx+'-text').value='';
   document.getElementById(pfx+'-email').value='';
