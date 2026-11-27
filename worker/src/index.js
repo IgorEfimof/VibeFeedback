@@ -21,7 +21,7 @@ function allowedOrigin(request, env) {
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
   const headers = {
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
@@ -102,6 +102,40 @@ async function handle(request, env) {
     }
 
     return response({ ok: true, id, created_at: createdAt, tags, priority }, 201, cors);
+  }
+
+  if (url.pathname === "/api/feedback" && request.method === "PATCH") {
+    const supplied = request.headers.get("Authorization") || "";
+    if (!env.ADMIN_API_KEY || supplied !== "Bearer " + env.ADMIN_API_KEY)
+      return response({ error: "Unauthorized" }, 401, cors);
+
+    let body;
+    try { body = await request.json(); }
+    catch { return response({ error: "Invalid JSON" }, 400, cors); }
+
+    const id = typeof body.id === "string" ? body.id.trim() : "";
+    const status = body.status;
+    const priority = body.priority;
+    const tags = body.tags;
+
+    if (!id || id.length > 100) return response({ error: "Invalid feedback id" }, 400, cors);
+    if (!VALID_STATUSES.has(status)) return response({ error: "Invalid status" }, 400, cors);
+    if (!VALID_PRIORITIES.has(priority)) return response({ error: "Invalid priority" }, 400, cors);
+    if (!Array.isArray(tags) || tags.length > 20 ||
+        tags.some(tag => typeof tag !== "string" || !tag.trim() || tag.length > 60)) {
+      return response({ error: "Invalid tags" }, 400, cors);
+    }
+
+    try {
+      const result = await env.DB.prepare(
+        "UPDATE feedback SET status = ?, priority = ?, tags_json = ? WHERE id = ?"
+      ).bind(status, priority, JSON.stringify(tags.map(tag => tag.trim())), id).run();
+      if (!result.meta || result.meta.changes < 1)
+        return response({ error: "Feedback not found" }, 404, cors);
+      return response({ ok: true, id, status, priority, tags: tags.map(tag => tag.trim()) }, 200, cors);
+    } catch (error) {
+      return response({ error: "Could not update feedback" }, 500, cors);
+    }
   }
 
   if (url.pathname === "/api/feedback" && request.method === "GET") {
