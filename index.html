@@ -665,10 +665,19 @@ function card(it){
   '<div class="txt">'+esc(cut(it.text,110))+'</div>'+tags+
   '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l.split(' · ')[0]+'</span></div></div>';
 }
-function setStatus(id,st){
- if(serverMode){toast('Общая база пока доступна только для просмотра.');return}
+async function setStatus(id,st){
  const it=state.items.find(function(x){return x.id===id});
  if(!it||!STATUS[st])return;
+ if(serverMode){
+  if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
+  try{
+   const response=await fetch(API_URL+'/api/feedback',{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminApiKey},body:JSON.stringify({id:id,status:st,priority:it.priority||'p2',tags:it.tags||[]})});
+   const result=await response.json().catch(function(){return {}});
+   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось обновить отзыв');
+   it.status=st;renderAll();toast('Статус сохранён в общей базе ✅');
+  }catch(error){toast('Ошибка сохранения: '+error.message)}
+  return;
+ }
  it.status=st;save();renderAll();
  toast('Карточка → «'+STATUS[st].l+'»');
 }
@@ -692,13 +701,24 @@ function openDetail(id){
   '<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button></div>';
  openOverlay('detail-overlay');
 }
-function saveDetail(id){
- if(serverMode){toast('Общая база пока доступна только для просмотра.');return}
+async function saveDetail(id){
  const it=state.items.find(function(x){return x.id===id});
  if(!it)return;
- it.status=document.getElementById('d-status').value;
- it.priority=document.getElementById('d-priority').value;
- it.tags=document.getElementById('d-tags').value.split(',').map(function(s){return s.trim()}).filter(Boolean);
+ const status=document.getElementById('d-status').value;
+ const priority=document.getElementById('d-priority').value;
+ const tags=document.getElementById('d-tags').value.split(',').map(function(s){return s.trim()}).filter(Boolean).slice(0,20);
+ if(serverMode){
+  if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
+  try{
+   const response=await fetch(API_URL+'/api/feedback',{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminApiKey},body:JSON.stringify({id:id,status:status,priority:priority,tags:tags})});
+   const result=await response.json().catch(function(){return {}});
+   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось сохранить изменения');
+   it.status=status;it.priority=priority;it.tags=tags;
+   closeOverlay('detail-overlay');renderAll();toast('Изменения сохранены в общей базе ✅');
+  }catch(error){toast('Ошибка сохранения: '+error.message)}
+  return;
+ }
+ it.status=status;it.priority=priority;it.tags=tags;
  save();closeOverlay('detail-overlay');renderAll();
  toast('Карточка обновлена ✅');
 }
