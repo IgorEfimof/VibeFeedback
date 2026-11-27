@@ -471,6 +471,7 @@ async function addFeedback(d){
  }
  state.items.push(localIt);save();renderAll();
  toast(synced?'Спасибо! Отзыв сохранён на сервере и добавлен в бэклог ✅':'Отзыв сохранён только в этом браузере: сервер временно недоступен.');
+ localIt.synced=synced;
  return localIt;
 }
 
@@ -513,7 +514,7 @@ function initWidget(){
  document.getElementById('widget-body').innerHTML='<div id="w-form">'+formHTML('w')+'</div>';
  bindForm('w',function(it){
   document.getElementById('widget-body').innerHTML=
-   '<div class="thanks"><div class="t-ic">🎉</div><p><b>Спасибо! Отзыв уже в бэклоге.</b></p>'+
+   '<div class="thanks"><div class="t-ic">🎉</div><p><b>'+(it.synced?'Спасибо! Отзыв сохранён на сервере и в бэклоге.':'Отзыв сохранён только в этом браузере.')+'</b></p>'+
    '<p class="tiny-note" style="margin-top:6px">Тип: '+TYPES[it.type].l+' · Приоритет: '+PRIORITY[it.priority].l+
    ((it.tags&&it.tags.length)?' · Теги: '+it.tags.map(esc).join(', '):'')+'</p>'+
    '<button class="btn primary" onclick="closeOverlay(\'widget-overlay\')">Закрыть</button></div>';
@@ -799,7 +800,7 @@ document.getElementById('f-form').innerHTML=formHTML('f');
 bindForm('f',function(it){
  const el=document.getElementById('f-success');
  el.style.display='block';
- el.innerHTML='✅ Отзыв принят: <b>'+TYPES[it.type].l+'</b> · приоритет <b>'+PRIORITY[it.priority].l+'</b>'+
+ el.innerHTML=(it.synced?'☁️ Отзыв сохранён на сервере: ':'⚠️ Отзыв сохранён только в этом браузере: ')+'<b>'+TYPES[it.type].l+'</b> · приоритет <b>'+PRIORITY[it.priority].l+'</b>'+
   ((it.tags&&it.tags.length)?' · теги: '+it.tags.map(esc).join(', '):'')+
   '. Карточка уже ждёт в разделе «Бэклог».';
 });
