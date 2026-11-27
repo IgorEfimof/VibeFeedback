@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#06102f"/><stop offset=".55" stop-color="#111b52"/><stop offset="1" stop-color="#32105c"/></linearGradient>
+ <linearGradient id="blue" x2="1"><stop stop-color="#08c7f7"/><stop offset="1" stop-color="#6c70ff"/></linearGradient>
+ <linearGradient id="gold" x2="1"><stop stop-color="#ffb21a"/><stop offset="1" stop-color="#ff6a00"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="13" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="shadow"><feGaussianBlur stdDeviation="18"/></filter>
+ </defs>
+<rect width="1600" height="900" fill="url(#bg)"/>
+<circle cx="1420" cy="210" r="260" fill="#5638e8" opacity=".22" filter="url(#shadow)"/>
+<circle cx="780" cy="740" r="300" fill="#007dff" opacity=".15" filter="url(#shadow)"/>
+<path d="M0 690 Q430 570 820 700 T1600 650" fill="none" stroke="#1b8cff" stroke-width="3" opacity=".35"/>
+<g transform="translate(78 78)">
+ <rect x="0" y="0" width="128" height="128" rx="34" fill="#0b2b70" stroke="#22c8ff" stroke-width="5" filter="url(#glow)"/>
+ <path d="M27 27 Q27 17 42 17 H88 Q105 17 105 35 V78 Q105 94 88 94 H63 L42 112 V94 Q27 91 27 77Z" fill="none" stroke="#65dfff" stroke-width="6"/>
+ <path d="M66 31 L76 51 98 54 82 69 86 91 66 80 46 91 50 69 34 54 56 51Z" fill="#fff"/>
+ <path d="M8 104 Q-10 150 54 157 Q123 165 147 115" fill="none" stroke="url(#gold)" stroke-width="8" stroke-linecap="round"/>
+</g>
+<text x="245" y="157" font-family="Arial,sans-serif" font-size="90" font-weight="800" fill="#fff">Vibe<tspan fill="url(#blue)">Feedback</tspan></text>
+<text x="250" y="222" font-family="Arial,sans-serif" font-size="38" fill="#eaf3ff">Ваше мнение — наша мотивация!</text>
+<text x="1515" y="105" text-anchor="end" font-family="Arial,sans-serif" font-size="30" font-style="italic" fill="#dbe5ff">Давайте делать продукт</text>
+<text x="1515" y="147" text-anchor="end" font-family="Arial,sans-serif" font-size="30" font-style="italic" fill="#dbe5ff">лучше вместе!</text>
+<path d="M1270 170 Q1400 200 1530 166" stroke="url(#gold)" stroke-width="7" fill="none" stroke-linecap="round"/>
+<g font-family="Arial,sans-serif" fill="#f3f7ff">
+ <g transform="translate(82 330)"><circle cx="28" cy="24" r="25" fill="#073b82" stroke="#25cfff" stroke-width="3"/><path d="M13 18h30M13 27h22" stroke="#fff" stroke-width="4" stroke-linecap="round"/><text x="82" y="38" font-size="32">Отзывы и предложения</text></g>
+ <g transform="translate(82 420)"><circle cx="28" cy="24" r="25" fill="#073b82" stroke="#25cfff" stroke-width="3"/><path d="M13 37V27h9V17h9V9h12" stroke="#fff" stroke-width="4" fill="none"/><text x="82" y="38" font-size="32">Аналитика и статистика</text></g>
+ <g transform="translate(82 510)"><circle cx="28" cy="24" r="25" fill="#063e4c" stroke="#35e5a0" stroke-width="3"/><path d="M14 24l10 10 20-23" stroke="#fff" stroke-width="5" fill="none"/><text x="82" y="38" font-size="32">Удобная админ-панель</text></g>
+ <g transform="translate(82 600)"><circle cx="28" cy="24" r="25" fill="#34216c" stroke="#a78bfa" stroke-width="3"/><path d="M13 32l29-20-10 29-7-10z" fill="none" stroke="#fff" stroke-width="3"/><text x="82" y="38" font-size="32">Развитие и новые идеи</text></g>
+</g>
+<g transform="translate(690 300)">
+ <rect x="0" y="0" width="820" height="470" rx="28" fill="#070d22" stroke="#7186ff" stroke-width="5"/>
+ <rect x="18" y="18" width="784" height="420" rx="16" fill="#101d3c"/>
+ <text x="48" y="65" font-family="Arial,sans-serif" font-size="26" font-weight="700" fill="#fff">✦ VibeFeedback</text>
+ <g font-family="Arial,sans-serif" font-size="20" fill="#d9e7ff">
+ <rect x="42" y="100" width="160" height="56" rx="12" fill="#245eea"/><text x="64" y="136" fill="#fff">▣  Дашборд</text>
+ <text x="58" y="197">☰  Отзывы</text><text x="58" y="242">▥  Аналитика</text><text x="58" y="287">⚙  Настройки</text>
+ </g>
+ <g transform="translate(225 94)" font-family="Arial,sans-serif">
+ <rect width="170" height="94" rx="14" fill="#168be8"/><text x="18" y="36" font-size="17" fill="#e8f7ff">Всего отзывов</text><text x="18" y="75" font-size="34" font-weight="bold" fill="#fff">124</text>
+ <rect x="185" width="170" height="94" rx="14" fill="#12a878"/><text x="203" y="36" font-size="17" fill="#e8fff5">Одобрено</text><text x="203" y="75" font-size="34" font-weight="bold" fill="#fff">98</text>
+ <rect x="370" width="170" height="94" rx="14" fill="#d88917"/><text x="388" y="36" font-size="17" fill="#fff5df">В работе</text><text x="388" y="75" font-size="34" font-weight="bold" fill="#fff">18</text>
+ <rect x="555" width="170" height="94" rx="14" fill="#7448d9"/><text x="573" y="36" font-size="17" fill="#f3eaff">Важно</text><text x="573" y="75" font-size="34" font-weight="bold" fill="#fff">8</text>
+ </g>
+ <rect x="225" y="210" width="470" height="198" rx="16" fill="#0b1630" stroke="#273d70"/>
+ <text x="250" y="246" font-family="Arial,sans-serif" font-size="21" fill="#f0f5ff">Динамика отзывов</text>
+ <path d="M260 370 L330 338 L400 350 L470 300 L540 315 L610 270 L665 252" fill="none" stroke="#20c8ff" stroke-width="5"/>
+ <path d="M260 370 L330 338 L400 350 L470 300 L540 315 L610 270 L665 252 L665 385 L260 385Z" fill="#147ee8" opacity=".18"/>
+ <g fill="#4dd8ff"><circle cx="260" cy="370" r="6"/><circle cx="330" cy="338" r="6"/><circle cx="400" cy="350" r="6"/><circle cx="470" cy="300" r="6"/><circle cx="540" cy="315" r="6"/><circle cx="610" cy="270" r="6"/><circle cx="665" cy="252" r="6"/></g>
+ <rect x="710" y="210" width="78" height="198" rx="14" fill="#0b1630" stroke="#273d70"/>
+ <circle cx="749" cy="292" r="34" fill="none" stroke="#18c98a" stroke-width="12" stroke-dasharray="80 140"/><circle cx="749" cy="292" r="34" fill="none" stroke="#ffb02e" stroke-width="12" stroke-dasharray="45 175" stroke-dashoffset="-85"/><circle cx="749" cy="292" r="34" fill="none" stroke="#e94d6b" stroke-width="12" stroke-dasharray="35 185" stroke-dashoffset="-135"/>
+ <text x="750" y="365" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" fill="#dce8ff">Приоритет</text>
+ <path d="M-25 478 L845 478 L780 530 L35 530Z" fill="#111a35" stroke="#7186ff" stroke-width="4"/>
+ <path d="M330 478h170l-18 25H350Z" fill="#263d72"/>
+</g>
+<rect x="70" y="735" width="560" height="92" rx="22" fill="#0b2b68" stroke="#4c7bff" stroke-width="2"/>
+<text x="105" y="775" font-family="Arial,sans-serif" font-size="26" fill="#fff">Обратная связь • Сотрудничество</text>
+<text x="105" y="810" font-family="Arial,sans-serif" font-size="26" fill="#fff">Поиск работы • Интересные предложения</text>
+<path d="M0 850H1600" stroke="#476dff" stroke-width="2"/>
+<text x="75" y="890" font-family="Arial,sans-serif" font-size="28" fill="#32c9ff">➤ Telegram: @IgEfR</text>
+<text x="625" y="890" font-family="Arial,sans-serif" font-size="28" fill="#fff">☎ +7 (960) 512-00-71</text>
+<text x="1530" y="890" text-anchor="end" font-family="Arial,sans-serif" font-size="24" font-style="italic" fill="#dce6ff">Ваш вклад помогает нам расти!</text>
+</svg>
