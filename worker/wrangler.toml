@@ -3,7 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-11-26"
 
 [vars]
-ALLOWED_ORIGINS = "https://igorefimof.github.io"
+ALLOWED_ORIGINS = "https://igorefimof.github.io,https://vibefeedback.pages.dev"
 
 [[d1_databases]]
 binding = "DB"
