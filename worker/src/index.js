@@ -439,6 +439,9 @@ async function handle(request, env) {
 export default {
   async fetch(request, env) {
     try { return await handle(request, env); }
-    catch (error) { return response({ error: "Internal server error" }, 500); }
+    catch (error) {
+      console.error("Unhandled Worker error:", error?.message || "unknown error");
+      return response({ error: "Internal server error" }, 500);
+    }
   }
 };
