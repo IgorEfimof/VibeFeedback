@@ -78,7 +78,10 @@ jobs:
             echo "Local Worker did not become ready."
             exit 1
           fi
-          node tests/auth-smoke.mjs
+          if ! node tests/auth-smoke.mjs; then
+            cat /tmp/vibefeedback-worker.log
+            exit 1
+          fi
 
   deploy:
     if: github.event_name != 'pull_request'
