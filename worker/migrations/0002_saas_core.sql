@@ -6,7 +6,9 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
-  email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  -- Registration will accept ASCII email addresses only and store them lowercase.
+  -- Internationalized domains must be supplied in IDNA/Punycode form.
+  email TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (email = lower(email) AND email NOT GLOB '*[^ -~]*'),
   password_hash TEXT NOT NULL,
   password_salt TEXT NOT NULL,
   password_algorithm TEXT NOT NULL DEFAULT 'PBKDF2-SHA-256',
