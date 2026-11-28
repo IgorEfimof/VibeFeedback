@@ -153,6 +153,21 @@ pre.code{background:#0a0e15;border:1px solid var(--line);border-radius:12px;padd
 @media(max-width:430px){.fab .fab-t{display:none}.fab{padding:0 18px}}
 #toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%) translateY(16px);background:#1e293b;border:1px solid var(--line);color:var(--text);padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:200;font-size:.9rem;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+/* account */
+.account-wrap{max-width:680px;margin:0 auto}
+.account-switch{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.account-switch .btn.active{border-color:var(--acc);background:rgba(99,102,241,.16)}
+.account-status{font-size:.88rem;color:var(--muted);margin:10px 0;min-height:1.3em}
+.account-project{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.account-project h4{font-size:.95rem;margin-bottom:4px}
+.account-note{font-size:.82rem;color:var(--muted);line-height:1.55;margin-top:12px}
+.account-user{overflow-wrap:anywhere}
+.account-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.account-form .field{margin-bottom:13px}
+.account-form .btn{margin-top:4px}
+.account-alert{border:1px solid var(--line);background:var(--panel2);padding:11px 13px;border-radius:10px;font-size:.84rem;margin:12px 0}
+.account-alert.error{border-color:#7f1d1d;color:#fecaca}
+.account-alert.ok{border-color:#14532d;color:#a7f3d0}
 /* embed mode */
 body.embed .site-head,body.embed .fab{display:none}
 body.embed .wrap{max-width:780px;padding:14px}
@@ -169,6 +184,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
       <button class="tab-btn" data-tab="form">📝 Форма</button>
       <button class="tab-btn" data-tab="dash">📊 Дашборд</button>
       <button class="tab-btn" data-tab="backlog">🗂 Бэклог</button>
+      <button class="tab-btn" data-tab="account">👤 Аккаунт</button>
       <button class="tab-btn" data-tab="help">❓ Справка</button>
     </nav>
   </div>
@@ -313,6 +329,19 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
     </div>
   </section>
 
+  <!-- АККАУНТ -->
+  <section id="tab-account" class="tab-sec">
+    <div class="account-wrap">
+      <div class="panel">
+        <h2 class="sec">Личный аккаунт VibeFeedback</h2>
+        <p class="sub">Создайте аккаунт, чтобы подготовить отдельное пространство для своего продукта.</p>
+        <div id="account-panel" aria-live="polite">
+          <p class="tiny-note">Проверяем состояние входа…</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- СПРАВКА -->
   <section id="tab-help" class="tab-sec">
     <div class="panel" style="margin-bottom:14px">
@@ -399,6 +428,10 @@ const TAG_RULES=[
 let state={items:[]};
 let adminApiKey='';
 let serverMode=false;
+let accountState={user:null,projects:[],csrf:''};
+let accountMode='login';
+let accountNotice='';
+let accountNoticeType='';
 let ui={tab:'demo',search:'',type:'all',priority:'all',dragId:null};
 
 /* ===== Утилиты ===== */
@@ -566,6 +599,134 @@ function clearAdminKey(){
  adminApiKey='';
  document.getElementById('admin-key').value='';
  document.getElementById('server-status').textContent='Ключ очищен из памяти страницы.';
+}
+
+
+/* ===== Личный аккаунт ===== */
+function accountApiUnavailable(){
+ return location.hostname.endsWith('.github.io');
+}
+function renderAccount(){
+ const root=document.getElementById('account-panel');
+ if(!root)return;
+ if(accountApiUnavailable()){
+  root.innerHTML='<div class="account-alert">Вход в аккаунт доступен на основном адресе VibeFeedback. Откройте <a href="https://vibefeedback.pages.dev/" style="color:#a5b4fc">vibefeedback.pages.dev</a> и перейдите во вкладку «Аккаунт».</div>';
+  return;
+ }
+ let html='';
+ if(accountNotice)html+='<div class="account-alert '+(accountNoticeType==='error'?'error':accountNoticeType==='ok'?'ok':'')+'">'+esc(accountNotice)+'</div>';
+ if(accountState.user){
+  html+='<h3 class="card-title">Вы вошли в систему</h3>'+
+   '<p class="account-user"><b>'+esc(accountState.user.email)+'</b></p>'+
+   '<div class="account-project"><h4>Ваши проекты</h4>';
+  if(accountState.projects.length){
+   html+=accountState.projects.map(function(p){
+    return '<div style="padding:8px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">Проект создан и закреплён за вашим аккаунтом</div></div>';
+   }).join('');
+  }else{
+   html+='<p class="tiny-note">Пока нет активных проектов.</p>';
+  }
+  html+='</div><div class="account-alert">Аккаунт и проект созданы. Подключение личного бэклога и управление отзывами появятся на следующем этапе. Данные других пользователей этому аккаунту не доступны.</div>'+
+   '<div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
+ }else{
+  html+='<div class="account-switch">'+
+   '<button class="btn '+(accountMode==='login'?'active':'')+'" id="account-show-login" type="button">Войти</button>'+
+   '<button class="btn '+(accountMode==='register'?'active':'')+'" id="account-show-register" type="button">Создать аккаунт</button></div>'+
+   '<form class="account-form" id="account-form">'+
+   '<div class="field"><label for="account-email">Электронная почта</label><input id="account-email" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com"></div>'+
+   '<div class="field"><label for="account-password">Пароль</label><input id="account-password" name="password" type="password" autocomplete="'+(accountMode==='register'?'new-password':'current-password')+'" minlength="'+(accountMode==='register'?'10':'1')+'" maxlength="128" required placeholder="'+(accountMode==='register'?'Не менее 10 символов':'Ваш пароль')+'"></div>'+
+   (accountMode==='register'?'<p class="tiny-note" style="margin:-4px 0 12px">Пароль должен содержать от 10 до 128 символов.</p>':'')+
+   '<button class="btn primary wide" id="account-submit" type="submit">'+(accountMode==='register'?'Создать аккаунт':'Войти')+'</button></form>'+
+   '<p class="account-note">Сессия хранится в защищённой HttpOnly cookie. Пароль не сохраняется в браузере. Подтверждение почты и восстановление пароля пока не подключены — не используйте пароль, потеря которого будет критична.</p>';
+ }
+ root.innerHTML=html;
+ const loginTab=document.getElementById('account-show-login');
+ const registerTab=document.getElementById('account-show-register');
+ if(loginTab)loginTab.addEventListener('click',function(){accountMode='login';accountNotice='';renderAccount()});
+ if(registerTab)registerTab.addEventListener('click',function(){accountMode='register';accountNotice='';renderAccount()});
+ const form=document.getElementById('account-form');
+ if(form)form.addEventListener('submit',submitAccountForm);
+ const logout=document.getElementById('account-logout');
+ if(logout)logout.addEventListener('click',logoutAccount);
+}
+function accountErrorMessage(message){
+ const map={
+  'An account with this email already exists.':'Аккаунт с этой почтой уже существует. Попробуйте войти.',
+  'Invalid email or password.':'Неверная почта или пароль.',
+  'Enter a valid ASCII email address. International domains must use IDNA/Punycode.':'Проверьте адрес электронной почты. Для международных доменов пока требуется формат Punycode.',
+  'Password must contain 10–128 characters.':'Пароль должен содержать от 10 до 128 символов.',
+  'Too many registration attempts. Please try again later.':'Слишком много попыток регистрации. Попробуйте позже.',
+  'Too many sign-in attempts. Please try again later.':'Слишком много попыток входа. Попробуйте позже.'
+ };
+ return map[message]||message||'Не удалось выполнить запрос. Попробуйте ещё раз.';
+}
+async function refreshAccount(silent){
+ if(accountApiUnavailable())return;
+ try{
+  const response=await fetch(API_BASE+'/api/auth/me',{method:'GET',credentials:'same-origin',cache:'no-store'});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok)throw new Error(result.error||'Не удалось проверить сессию');
+  if(result.authenticated){
+   accountState={user:result.user||null,projects:Array.isArray(result.projects)?result.projects:[],csrf:result.csrf_token||''};
+  }else{
+   accountState={user:null,projects:[],csrf:''};
+  }
+  if(!silent){accountNotice='';accountNoticeType=''}
+  renderAccount();
+ }catch(error){
+  if(!silent){accountNotice='Не удалось связаться с сервером: '+accountErrorMessage(error.message);accountNoticeType='error'}
+  renderAccount();
+ }
+}
+async function submitAccountForm(event){
+ event.preventDefault();
+ const form=event.currentTarget;
+ const submit=document.getElementById('account-submit');
+ const email=form.elements.email.value.trim();
+ const password=form.elements.password.value;
+ if(accountMode==='register'&&password.length<10){
+  accountNotice='Пароль должен содержать не менее 10 символов.';accountNoticeType='error';renderAccount();return;
+ }
+ submit.disabled=true;submit.textContent='Подождите…';
+ accountNotice='';accountNoticeType='';
+ try{
+  const path=accountMode==='register'?'/api/auth/register':'/api/auth/login';
+  const response=await fetch(API_BASE+path,{
+   method:'POST',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({email:email,password:password})
+  });
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(accountErrorMessage(result.error||'Не удалось выполнить вход'));
+  form.elements.password.value='';
+  await refreshAccount(true);
+  accountNotice=accountMode==='register'?'Аккаунт создан. Добро пожаловать!':'Вход выполнен.';
+  accountNoticeType='ok';
+  renderAccount();
+ }catch(error){
+  accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
+ }
+}
+async function logoutAccount(){
+ const button=document.getElementById('account-logout');
+ if(button){button.disabled=true;button.textContent='Выходим…'}
+ try{
+  const response=await fetch(API_BASE+'/api/auth/logout',{
+   method:'POST',credentials:'same-origin',cache:'no-store',
+   headers:{'X-CSRF-Token':accountState.csrf}
+  });
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось завершить сеанс');
+  accountState={user:null,projects:[],csrf:''};
+  accountMode='login';accountNotice='Вы вышли из аккаунта.';accountNoticeType='ok';
+  renderAccount();
+ }catch(error){
+  accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
+ }
+}
+function initAccount(){
+ renderAccount();
+ refreshAccount(true);
 }
 
 /* ===== Дашборд ===== */
@@ -868,6 +1029,7 @@ function bindStatic(){
 /* ===== Инициализация ===== */
 load();
 initWidget();
+initAccount();
 document.getElementById('f-form').innerHTML=formHTML('f');
 bindForm('f',function(it){
  const el=document.getElementById('f-success');
