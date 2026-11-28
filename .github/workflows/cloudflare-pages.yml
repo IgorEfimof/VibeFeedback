@@ -41,13 +41,14 @@ jobs:
           node --check worker/src/index.js
           node --check 'functions/api/[[path]].js'
           python3 - <<'PY'
-          import re
           from pathlib import Path
           html = Path("index.html").read_text(encoding="utf-8")
-          match = re.search(r"<script>([\s\S]*)</script>", html, re.IGNORECASE)
-          if not match:
+          opening = html.find("<script>")
+          closing = html.rfind("</script>")
+          if opening < 0 or closing < opening:
               raise SystemExit("Inline application script not found")
-          Path("/tmp/vibefeedback-app.js").write_text(match.group(1), encoding="utf-8")
+          script = html[opening + len("<script>"):closing]
+          Path("/tmp/vibefeedback-app.js").write_text(script, encoding="utf-8")
           PY
           node --check /tmp/vibefeedback-app.js
 
