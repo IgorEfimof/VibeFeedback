@@ -29,6 +29,7 @@ jobs:
       - name: Validate application and Worker JavaScript
         run: |
           node --check worker/src/index.js
+          node --check 'functions/api/[[path]].js'
           python3 - <<'PY'
           import re
           from pathlib import Path
