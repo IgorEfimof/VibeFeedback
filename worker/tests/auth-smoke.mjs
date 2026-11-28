@@ -47,7 +47,7 @@ const registration = await request("/api/auth/register", {
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ email, password })
 });
-assert.equal(registration.status, 201, "Registration should create an account");
+assert.equal(registration.status, 201, `Registration should create an account: ${await registration.clone().text()}`);
 const registrationBody = await registration.json();
 assert.equal(registrationBody.user.email, email);
 assert.equal(registrationBody.email_verification_required, false);
