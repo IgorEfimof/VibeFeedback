@@ -147,7 +147,8 @@ async function parseJson(request) {
   if (!contentType.toLowerCase().includes("application/json")) return { error: "Content-Type must be application/json" };
   const length = Number(request.headers.get("Content-Length") || 0);
   if (length > 12000) return { error: "Request is too large" };
-  try { return await request.json(); } catch { return { error: "Invalid JSON" }; }
+  try { return { ok: true, value: await request.json() }; }
+  catch { return { ok: false, error: "Invalid JSON" }; }
 }
 
 function validEmail(value) {
@@ -159,8 +160,9 @@ async function authRegister(request, env, cors) {
   if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
   if (await rateLimited(request, env, "register", 5, 3600))
     return response({ error: "Too many registration attempts. Please try again later." }, 429, cors);
-  const body = await parseJson(request);
-  if (body.error) return response({ error: body.error }, 400, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const body = parsed.value;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
   if (!validEmail(email)) return response({ error: "Enter a valid ASCII email address. International domains must use IDNA/Punycode." }, 400, cors);
@@ -203,8 +205,9 @@ async function authLogin(request, env, cors) {
   if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
   if (await rateLimited(request, env, "login", 10, 900))
     return response({ error: "Too many sign-in attempts. Please try again later." }, 429, cors);
-  const body = await parseJson(request);
-  if (body.error) return response({ error: body.error }, 400, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const body = parsed.value;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
   if (!validEmail(email) || password.length > 128) return response({ error: "Invalid email or password." }, 401, cors);
@@ -220,8 +223,9 @@ async function authLogin(request, env, cors) {
     ? Number(user.password_iterations) : PASSWORD_ITERATIONS;
   const calculated = await passwordHash(password, salt, iterations);
   const expected = user ? fromBase64(user.password_hash) : new Uint8Array(32);
-  let match = calculated.length === expected.length;
-  for (let i = 0; i < calculated.length; i++) match = match && calculated[i] === expected[i];
+  let difference = calculated.length ^ expected.length;
+  for (let i = 0; i < calculated.length; i++) difference |= calculated[i] ^ (expected[i] || 0);
+  const match = difference === 0;
   if (!user || !match || user.password_algorithm !== "PBKDF2-SHA-256" ||
       Number(user.password_hash_version) !== PASSWORD_VERSION) {
     return response({ error: "Invalid email or password." }, 401, cors);
