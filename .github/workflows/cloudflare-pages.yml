@@ -6,16 +6,26 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/cloudflare-pages.yml"
+      - "index.html"
+      - "functions/**"
+      - "worker/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloudflare-pages.yml"
+      - "index.html"
+      - "functions/**"
+      - "worker/**"
 
 permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-pages-production
+  group: cloudflare-pages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'production' }}
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,19 +36,34 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Validate application and Worker JavaScript
+      - name: Validate application, Pages Function, and Worker JavaScript
         run: |
           node --check worker/src/index.js
+          node --check 'functions/api/[[path]].js'
           python3 - <<'PY'
-          import re
           from pathlib import Path
           html = Path("index.html").read_text(encoding="utf-8")
-          match = re.search(r"<script>([\s\S]*)</script>", html, re.IGNORECASE)
-          if not match:
+          opening = html.find("<script>")
+          closing = html.rfind("</script>")
+          if opening < 0 or closing < opening:
               raise SystemExit("Inline application script not found")
-          Path("/tmp/vibefeedback-app.js").write_text(match.group(1), encoding="utf-8")
+          script = html[opening + len("<script>"):closing]
+          Path("/tmp/vibefeedback-app.js").write_text(script, encoding="utf-8")
           PY
           node --check /tmp/vibefeedback-app.js
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Create Pages project if needed
         env:
