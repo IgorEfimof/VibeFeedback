@@ -1,6 +1,6 @@
 # VibeFeedback SaaS Architecture Plan
 
-**Status:** Proposal — documentation only  
+**Status:** Phases 0–1 complete; Phase 2 migration prepared for review (not yet applied to D1)  
 **Date:** 2026-11-28  
 **Scope:** Prepare a safe transition from the current single-project prototype to a multi-user SaaS on the existing Cloudflare + GitHub free-tier-oriented stack.
 
@@ -81,7 +81,7 @@ Add an indexed `project_id` relationship to feedback if not already present (it 
 
 ## 5. Authentication and session security
 
-- Normalize email addresses consistently and enforce a unique database constraint.
+- Normalize accepted email addresses to lowercase ASCII and enforce a unique database constraint. The first release rejects non-ASCII address characters; internationalized domains must be supplied in IDNA/Punycode form. This avoids SQLite NOCASE's ASCII-only case-folding ambiguity.
 - Never store plaintext passwords.
 - Use a reviewed password-hashing implementation supported by Cloudflare Workers. Web Crypto PBKDF2 is an available baseline; choose and benchmark parameters before implementation. Store algorithm/version and parameters with each hash so they can be upgraded.
 - Generate session tokens with cryptographically secure randomness. Store only a SHA-256 hash of each token in D1.
@@ -147,10 +147,12 @@ Email verification and password reset require a transactional email delivery pro
 - Do not switch the production frontend until tests pass.
 
 ### Phase 2 — Additive database schema
-- Add users, sessions, and projects tables in a new numbered D1 migration.
-- Apply migration to a test/staging database first if available.
-- Verify existing feedback count and records remain unchanged.
-- Do not enable account-facing endpoints yet.
+- [x] Add `users`, `sessions`, and `projects` tables in `worker/migrations/0002_saas_core.sql`.
+- [x] Validate the migration SQL against SQLite locally; confirm the legacy `feedback` table and a sample legacy row remain unchanged.
+- [ ] Review the migration and confirm a production backup / rollback plan.
+- [ ] Apply to a test/staging database first if available; otherwise apply to production only after explicit confirmation.
+- [ ] Verify production feedback row counts and sample records before and after applying the migration.
+- [ ] Do not enable account-facing endpoints yet.
 
 ### Phase 3 — Authentication
 - Implement registration, login, logout, session validation, CSRF checks, and rate limiting.
@@ -191,4 +193,4 @@ The project should continue to use GitHub Actions, Cloudflare Pages, Workers, an
 
 ---
 
-**Decision requested:** review this plan before implementation. This document alone does not change the running application or database.
+**Implementation note (2026-11-28):** Phase 1 is deployed and was manually confirmed through the Pages origin. Phase 2 migration file is prepared and syntax-checked, but has not been applied to any D1 database. The live application and database remain unchanged by Phase 2.
