@@ -1,5 +1,5 @@
 -- Rate-limit buckets for authentication endpoints.
--- The bucket key is a SHA-256 hash of action + source IP; raw IP addresses are not stored.
+-- Each bucket key is a SHA-256 hash of action + source IP + time window; raw IP addresses are not stored and bucket keys rotate each window.
 CREATE TABLE IF NOT EXISTS auth_rate_limits (
   bucket_hash TEXT PRIMARY KEY,
   window_start INTEGER NOT NULL,
