@@ -9,9 +9,12 @@ const SESSION_COOKIE = "__Host-vf_session";
 const CSRF_COOKIE = "vf_csrf";
 
 function response(data, status = 200, headers = {}) {
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set("content-type", JSON_HEADERS["content-type"]);
+  responseHeaders.set("cache-control", "no-store");
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...JSON_HEADERS, "cache-control": "no-store", ...headers }
+    headers: responseHeaders
   });
 }
 
