@@ -132,12 +132,18 @@ function validCsrf(request) {
 
 async function rateLimited(request, env, action, limit, windowSeconds) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const bucketHash = await sha256(action + ":" + ip);
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / windowSeconds) * windowSeconds;
-  await env.DB.prepare(
-    "INSERT INTO auth_rate_limits (bucket_hash, window_start, hits) VALUES (?, ?, 1) ON CONFLICT(bucket_hash) DO UPDATE SET hits = CASE WHEN auth_rate_limits.window_start = excluded.window_start THEN auth_rate_limits.hits + 1 ELSE 1 END, window_start = excluded.window_start"
-  ).bind(bucketHash, windowStart).run();
+  // Rotate the bucket hash each window so requests cannot be linked by a stable IP-derived key.
+  const bucketHash = await sha256(action + ":" + ip + ":" + windowStart);
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM auth_rate_limits WHERE window_start < ?"
+    ).bind(now - 86400),
+    env.DB.prepare(
+      "INSERT INTO auth_rate_limits (bucket_hash, window_start, hits) VALUES (?, ?, 1) ON CONFLICT(bucket_hash) DO UPDATE SET hits = auth_rate_limits.hits + 1"
+    ).bind(bucketHash, windowStart)
+  ]);
   const row = await env.DB.prepare("SELECT hits FROM auth_rate_limits WHERE bucket_hash = ?").bind(bucketHash).first();
   return Number(row?.hits || 0) > limit;
 }
