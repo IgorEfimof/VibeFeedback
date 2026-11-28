@@ -81,7 +81,7 @@ Add an indexed `project_id` relationship to feedback if not already present (it 
 
 ## 5. Authentication and session security
 
-- Normalize email addresses consistently and enforce a unique database constraint.
+- Normalize accepted email addresses to lowercase ASCII and enforce a unique database constraint. The first release rejects non-ASCII address characters; internationalized domains must be supplied in IDNA/Punycode form. This avoids SQLite NOCASE's ASCII-only case-folding ambiguity.
 - Never store plaintext passwords.
 - Use a reviewed password-hashing implementation supported by Cloudflare Workers. Web Crypto PBKDF2 is an available baseline; choose and benchmark parameters before implementation. Store algorithm/version and parameters with each hash so they can be upgraded.
 - Generate session tokens with cryptographically secure randomness. Store only a SHA-256 hash of each token in D1.
