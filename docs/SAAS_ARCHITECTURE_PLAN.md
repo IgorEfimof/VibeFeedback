@@ -41,7 +41,7 @@ Security requirements:
 - Cryptographically random session tokens; store only SHA-256 token hashes in D1.
 - Session cookie is HttpOnly, Secure, SameSite=Lax, Path=/, and bounded to 30 days.
 - State-changing auth requests require an allowlisted Origin; logout additionally checks a double-submit CSRF token.
-- Rate-limit registration and login using hashed source-IP/action buckets; do not store raw IP addresses.
+- Rate-limit registration and login using SHA-256 source-IP/action/time-window buckets; rotate bucket keys each window and delete rows older than 24 hours; do not store raw IP addresses.
 - Never put passwords, raw session tokens, or admin secrets in localStorage, URLs, frontend source, or logs.
 - The current shared admin-key workflow remains separate and unchanged during rollout.
 
@@ -83,6 +83,7 @@ A project's public identifier may allow submission only; it must never grant rea
 - [x] Add strict Origin checks and CSRF validation for logout.
 - [x] Add D1-backed rate-limit storage migration.
 - [ ] Validate Worker syntax and test auth flows against a disposable test database.
+- [x] Rotate rate-limit bucket hashes per time window and prune records older than 24 hours.
 - [ ] Review and merge the feature PR.
 - [ ] Apply migration 0003 to production D1 after merge.
 - [ ] Deploy Worker and verify auth endpoints through the Pages proxy.
