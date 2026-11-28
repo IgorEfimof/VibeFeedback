@@ -2,7 +2,9 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const VALID_TYPES = new Set(["idea", "bug", "praise", "question"]);
 const VALID_STATUSES = new Set(["new", "progress", "done", "rejected"]);
 const VALID_PRIORITIES = new Set(["p0", "p1", "p2", "p3"]);
-const PASSWORD_ITERATIONS = 210000;
+// Cloudflare Workers Web Crypto currently rejects PBKDF2 iteration counts above 100,000.
+// Keep the effective count in each user row so hashes can be upgraded when runtime support changes.
+const PASSWORD_ITERATIONS = 100000;
 const PASSWORD_VERSION = 1;
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const SESSION_COOKIE = "__Host-vf_session";
