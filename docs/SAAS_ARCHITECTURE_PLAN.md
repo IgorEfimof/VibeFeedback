@@ -36,7 +36,7 @@ Planned first endpoints:
 - `GET /api/auth/me`
 
 Security requirements:
-- PBKDF2-HMAC-SHA-256 using Web Crypto; persist algorithm, iteration count, salt and hash version.
+- PBKDF2-HMAC-SHA-256 using Web Crypto; persist algorithm, iteration count, salt and hash version. Cloudflare Workers currently caps Web Crypto PBKDF2 at 100,000 iterations, so use that supported ceiling and retain per-user iteration metadata for future hash upgrades.
 - Never store plaintext passwords.
 - Cryptographically random session tokens; store only SHA-256 token hashes in D1.
 - Session cookie is HttpOnly, Secure, SameSite=Lax, Path=/, and bounded to 30 days.
