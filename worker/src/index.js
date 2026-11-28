@@ -144,11 +144,20 @@ async function rateLimited(request, env, action, limit, windowSeconds) {
 
 async function parseJson(request) {
   const contentType = request.headers.get("Content-Type") || "";
-  if (!contentType.toLowerCase().includes("application/json")) return { error: "Content-Type must be application/json" };
-  const length = Number(request.headers.get("Content-Length") || 0);
-  if (length > 12000) return { error: "Request is too large" };
-  try { return { ok: true, value: await request.json() }; }
-  catch { return { ok: false, error: "Invalid JSON" }; }
+  if (!contentType.toLowerCase().includes("application/json"))
+    return { ok: false, error: "Content-Type must be application/json" };
+  let raw;
+  try { raw = await request.text(); } catch { return { ok: false, error: "Invalid request body" }; }
+  if (new TextEncoder().encode(raw).byteLength > 12000)
+    return { ok: false, error: "Request is too large" };
+  try {
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return { ok: false, error: "JSON body must be an object" };
+    return { ok: true, value };
+  } catch {
+    return { ok: false, error: "Invalid JSON" };
+  }
 }
 
 function validEmail(value) {
@@ -176,12 +185,14 @@ async function authRegister(request, env, cors) {
   const projectId = crypto.randomUUID();
   const publicId = randomToken(18);
   try {
-    await env.DB.prepare(
-      "INSERT INTO users (id, email, password_hash, password_salt, password_algorithm, password_iterations, password_hash_version, created_at, updated_at) VALUES (?, ?, ?, ?, 'PBKDF2-SHA-256', ?, ?, ?, ?)"
-    ).bind(userId, email, toBase64(hash), toBase64(salt), PASSWORD_ITERATIONS, PASSWORD_VERSION, now, now).run();
-    await env.DB.prepare(
-      "INSERT INTO projects (id, owner_user_id, name, public_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
-    ).bind(projectId, userId, "Мой первый проект", publicId, now, now).run();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO users (id, email, password_hash, password_salt, password_algorithm, password_iterations, password_hash_version, created_at, updated_at) VALUES (?, ?, ?, ?, 'PBKDF2-SHA-256', ?, ?, ?, ?)"
+      ).bind(userId, email, toBase64(hash), toBase64(salt), PASSWORD_ITERATIONS, PASSWORD_VERSION, now, now),
+      env.DB.prepare(
+        "INSERT INTO projects (id, owner_user_id, name, public_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(projectId, userId, "Мой первый проект", publicId, now, now)
+    ]);
     const session = await issueSession(userId, env);
     const headers = appendCookies(new Headers(cors), [
       sessionCookie(session.token),
