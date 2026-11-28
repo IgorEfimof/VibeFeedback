@@ -372,7 +372,8 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
 'use strict';
 /* ===== Константы и состояние ===== */
 const KEY='vibefeedback_v1';
-const API_URL='https://vibefeedback-api.rromanov2023.workers.dev';
+// Cloudflare Pages uses its same-origin /api proxy. The GitHub Pages fallback keeps direct Worker access.
+const API_BASE=location.hostname.endsWith('.github.io')?'https://vibefeedback-api.rromanov2023.workers.dev':'';
 const TYPES={
  idea:{l:'Идея',i:'💡',c:'#a855f7'},
  bug:{l:'Баг',i:'🐛',c:'#ef4444'},
@@ -470,7 +471,7 @@ async function addFeedback(d){
  const localIt={id:uid(),ts:Date.now(),type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—',tags:autoTags(d.text),status:'new',priority:autoPriority(d.type,d.rating)};
  let synced=false;
  try{
-  const response=await fetch(API_URL+'/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—'})});
+  const response=await fetch(API_BASE+'/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—'})});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Server error');
   localIt.id=result.id||localIt.id;
@@ -542,7 +543,7 @@ async function loadServerFeedback(){
  status.textContent='Подключаемся к серверу…';
  const button=document.getElementById('load-server-btn');button.disabled=true;
  try{
-  const response=await fetch(API_URL+'/api/feedback?limit=500',{method:'GET',headers:{'Authorization':'Bearer '+key}});
+  const response=await fetch(API_BASE+'/api/feedback?limit=500',{method:'GET',headers:{'Authorization':'Bearer '+key}});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(response.status===401?'Ключ не принят. Проверьте ADMIN_API_KEY в Cloudflare.':(result.error||'Ошибка загрузки'));
   adminApiKey=key;
@@ -671,7 +672,7 @@ async function setStatus(id,st){
  if(serverMode){
   if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
   try{
-   const response=await fetch(API_URL+'/api/feedback',{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminApiKey},body:JSON.stringify({id:id,status:st,priority:it.priority||'p2',tags:it.tags||[]})});
+   const response=await fetch(API_BASE+'/api/feedback',{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminApiKey},body:JSON.stringify({id:id,status:st,priority:it.priority||'p2',tags:it.tags||[]})});
    const result=await response.json().catch(function(){return {}});
    if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось обновить отзыв');
    it.status=st;renderAll();toast('Статус сохранён в общей базе ✅');
@@ -710,7 +711,7 @@ async function saveDetail(id){
  if(serverMode){
   if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
   try{
-   const response=await fetch(API_URL+'/api/feedback',{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminApiKey},body:JSON.stringify({id:id,status:status,priority:priority,tags:tags})});
+   const response=await fetch(API_BASE+'/api/feedback',{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminApiKey},body:JSON.stringify({id:id,status:status,priority:priority,tags:tags})});
    const result=await response.json().catch(function(){return {}});
    if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось сохранить изменения');
    it.status=status;it.priority=priority;it.tags=tags;
