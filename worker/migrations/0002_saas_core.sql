@@ -35,9 +35,6 @@ CREATE TABLE IF NOT EXISTS projects (
 CREATE INDEX IF NOT EXISTS idx_projects_owner_created
   ON projects(owner_user_id, created_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_projects_public_id
-  ON projects(public_id);
-
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
