@@ -52,6 +52,38 @@ jobs:
           PY
           node --check /tmp/vibefeedback-app.js
 
+      - name: Smoke-test authentication API against local D1
+        working-directory: worker
+        run: |
+          npx --yes wrangler@4 d1 migrations apply vibefeedback-db --local
+          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --log-level error > /tmp/vibefeedback-worker.log 2>&1 &
+          worker_pid=$!
+          cleanup() {
+            kill "$worker_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:8787/api/health >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$worker_pid" 2>/dev/null; then
+              cat /tmp/vibefeedback-worker.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/vibefeedback-worker.log
+            echo "Local Worker did not become ready."
+            exit 1
+          fi
+          if ! node tests/auth-smoke.mjs; then
+            cat /tmp/vibefeedback-worker.log
+            exit 1
+          fi
+
   deploy:
     if: github.event_name != 'pull_request'
     needs: validate

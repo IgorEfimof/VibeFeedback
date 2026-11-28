@@ -2,19 +2,26 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const VALID_TYPES = new Set(["idea", "bug", "praise", "question"]);
 const VALID_STATUSES = new Set(["new", "progress", "done", "rejected"]);
 const VALID_PRIORITIES = new Set(["p0", "p1", "p2", "p3"]);
+const PASSWORD_ITERATIONS = 210000;
+const PASSWORD_VERSION = 1;
+const SESSION_SECONDS = 60 * 60 * 24 * 30;
+const SESSION_COOKIE = "__Host-vf_session";
+const CSRF_COOKIE = "vf_csrf";
 
 function response(data, status = 200, headers = {}) {
+  const responseHeaders = new Headers(headers);
+  responseHeaders.set("content-type", JSON_HEADERS["content-type"]);
+  responseHeaders.set("cache-control", "no-store");
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...JSON_HEADERS, ...headers }
+    headers: responseHeaders
   });
 }
 
 function allowedOrigin(request, env) {
   const origin = request.headers.get("Origin");
-  if (!origin) return true; // CLI/health checks; browser requests include Origin.
-  const allowed = String(env.ALLOWED_ORIGINS || "")
-    .split(",").map(x => x.trim()).filter(Boolean);
+  if (!origin) return true;
+  const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
   return allowed.includes(origin);
 }
 
@@ -22,12 +29,274 @@ function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-CSRF-Token",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
   if (origin && allowedOrigin(request, env)) headers["Access-Control-Allow-Origin"] = origin;
   return headers;
+}
+
+function requireBrowserOrigin(request, env) {
+  const origin = request.headers.get("Origin");
+  return Boolean(origin && allowedOrigin(request, env));
+}
+
+function randomToken(bytes = 32) {
+  const data = crypto.getRandomValues(new Uint8Array(bytes));
+  let binary = "";
+  for (const byte of data) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function toBase64(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(value) {
+  const binary = atob(value);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+async function sha256(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function passwordHash(password, salt, iterations = PASSWORD_ITERATIONS) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2",
+    salt,
+    iterations,
+    hash: "SHA-256"
+  }, key, 256);
+  return new Uint8Array(bits);
+}
+
+function getCookie(request, name) {
+  const cookie = request.headers.get("Cookie") || "";
+  for (const part of cookie.split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    if (part.slice(0, index).trim() === name) return part.slice(index + 1).trim();
+  }
+  return "";
+}
+
+function sessionCookie(token, maxAge = SESSION_SECONDS) {
+  return SESSION_COOKIE + "=" + token + "; Path=/; Max-Age=" + maxAge + "; HttpOnly; Secure; SameSite=Lax";
+}
+
+function csrfCookie(token, maxAge = SESSION_SECONDS) {
+  return CSRF_COOKIE + "=" + token + "; Path=/; Max-Age=" + maxAge + "; Secure; SameSite=Strict";
+}
+
+function appendCookies(headers, values) {
+  for (const value of values) headers.append("Set-Cookie", value);
+  return headers;
+}
+
+async function issueSession(userId, env) {
+  const token = randomToken(32);
+  const csrf = randomToken(24);
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const expiresAt = new Date(now.getTime() + SESSION_SECONDS * 1000).toISOString();
+  const tokenHash = await sha256(token);
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO sessions (id, user_id, token_hash, created_at, expires_at, last_seen_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, NULL)"
+  ).bind(id, userId, tokenHash, createdAt, expiresAt, createdAt).run();
+  return { token, csrf, expiresAt };
+}
+
+async function currentUser(request, env) {
+  const token = getCookie(request, SESSION_COOKIE);
+  if (!token || token.length > 200) return null;
+  const tokenHash = await sha256(token);
+  const now = new Date().toISOString();
+  const row = await env.DB.prepare(
+    "SELECT s.id AS session_id, s.user_id, s.expires_at, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.disabled_at IS NULL LIMIT 1"
+  ).bind(tokenHash, now).first();
+  if (!row) return null;
+  await env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(now, row.session_id).run();
+  return row;
+}
+
+function validCsrf(request) {
+  const cookieToken = getCookie(request, CSRF_COOKIE);
+  const headerToken = request.headers.get("X-CSRF-Token") || "";
+  return Boolean(cookieToken && headerToken && cookieToken.length >= 24 &&
+    cookieToken.length <= 100 && cookieToken === headerToken);
+}
+
+async function rateLimited(request, env, action, limit, windowSeconds) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const now = Math.floor(Date.now() / 1000);
+  const windowStart = Math.floor(now / windowSeconds) * windowSeconds;
+  // Rotate the bucket hash each window so requests cannot be linked by a stable IP-derived key.
+  const bucketHash = await sha256(action + ":" + ip + ":" + windowStart);
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM auth_rate_limits WHERE window_start < ?"
+    ).bind(now - 86400),
+    env.DB.prepare(
+      "INSERT INTO auth_rate_limits (bucket_hash, window_start, hits) VALUES (?, ?, 1) ON CONFLICT(bucket_hash) DO UPDATE SET hits = auth_rate_limits.hits + 1"
+    ).bind(bucketHash, windowStart)
+  ]);
+  const row = await env.DB.prepare("SELECT hits FROM auth_rate_limits WHERE bucket_hash = ?").bind(bucketHash).first();
+  return Number(row?.hits || 0) > limit;
+}
+
+async function parseJson(request) {
+  const contentType = request.headers.get("Content-Type") || "";
+  if (!contentType.toLowerCase().includes("application/json"))
+    return { ok: false, error: "Content-Type must be application/json" };
+  let raw;
+  try { raw = await request.text(); } catch { return { ok: false, error: "Invalid request body" }; }
+  if (new TextEncoder().encode(raw).byteLength > 12000)
+    return { ok: false, error: "Request is too large" };
+  try {
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return { ok: false, error: "JSON body must be an object" };
+    return { ok: true, value };
+  } catch {
+    return { ok: false, error: "Invalid JSON" };
+  }
+}
+
+function validEmail(value) {
+  return typeof value === "string" && value.length <= 254 &&
+    /^[\x21-\x7E]+$/.test(value) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+async function authRegister(request, env, cors) {
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (await rateLimited(request, env, "register", 5, 3600))
+    return response({ error: "Too many registration attempts. Please try again later." }, 429, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const body = parsed.value;
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!validEmail(email)) return response({ error: "Enter a valid ASCII email address. International domains must use IDNA/Punycode." }, 400, cors);
+  if (password.length < 10 || password.length > 128)
+    return response({ error: "Password must contain 10–128 characters." }, 400, cors);
+
+  const userId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await passwordHash(password, salt);
+  const projectId = crypto.randomUUID();
+  const publicId = randomToken(18);
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO users (id, email, password_hash, password_salt, password_algorithm, password_iterations, password_hash_version, created_at, updated_at) VALUES (?, ?, ?, ?, 'PBKDF2-SHA-256', ?, ?, ?, ?)"
+      ).bind(userId, email, toBase64(hash), toBase64(salt), PASSWORD_ITERATIONS, PASSWORD_VERSION, now, now),
+      env.DB.prepare(
+        "INSERT INTO projects (id, owner_user_id, name, public_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(projectId, userId, "Мой первый проект", publicId, now, now)
+    ]);
+    const session = await issueSession(userId, env);
+    const headers = appendCookies(new Headers(cors), [
+      sessionCookie(session.token),
+      csrfCookie(session.csrf)
+    ]);
+    return response({
+      ok: true,
+      user: { id: userId, email },
+      project: { id: projectId, name: "Мой первый проект", public_id: publicId },
+      csrf_token: session.csrf,
+      email_verification_required: false,
+      password_reset_available: false
+    }, 201, headers);
+  } catch (error) {
+    console.error("Account creation failed:", error?.message || "unknown error");
+    if (String(error?.message || "").includes("UNIQUE")) return response({ error: "An account with this email already exists." }, 409, cors);
+    return response({ error: "Could not create account." }, 500, cors);
+  }
+}
+
+async function authLogin(request, env, cors) {
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (await rateLimited(request, env, "login", 10, 900))
+    return response({ error: "Too many sign-in attempts. Please try again later." }, 429, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const body = parsed.value;
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!validEmail(email) || password.length > 128) return response({ error: "Invalid email or password." }, 401, cors);
+
+  const user = await env.DB.prepare(
+    "SELECT id, email, password_hash, password_salt, password_algorithm, password_iterations, password_hash_version FROM users WHERE email = ? AND disabled_at IS NULL LIMIT 1"
+  ).bind(email).first();
+
+  // Perform a PBKDF2 operation even when the account does not exist.
+  const salt = user ? fromBase64(user.password_salt) : new Uint8Array(16);
+  const iterations = user && user.password_algorithm === "PBKDF2-SHA-256" &&
+    Number(user.password_hash_version) === PASSWORD_VERSION
+    ? Number(user.password_iterations) : PASSWORD_ITERATIONS;
+  const calculated = await passwordHash(password, salt, iterations);
+  const expected = user ? fromBase64(user.password_hash) : new Uint8Array(32);
+  let difference = calculated.length ^ expected.length;
+  for (let i = 0; i < calculated.length; i++) difference |= calculated[i] ^ (expected[i] || 0);
+  const match = difference === 0;
+  if (!user || !match || user.password_algorithm !== "PBKDF2-SHA-256" ||
+      Number(user.password_hash_version) !== PASSWORD_VERSION) {
+    return response({ error: "Invalid email or password." }, 401, cors);
+  }
+
+  const session = await issueSession(user.id, env);
+  const headers = appendCookies(new Headers(cors), [
+    sessionCookie(session.token),
+    csrfCookie(session.csrf)
+  ]);
+  return response({
+    ok: true,
+    user: { id: user.id, email: user.email },
+    csrf_token: session.csrf,
+    email_verification_required: false,
+    password_reset_available: false
+  }, 200, headers);
+}
+
+async function authMe(request, env, cors) {
+  const user = await currentUser(request, env);
+  if (!user) return response({ authenticated: false }, 200, cors);
+  const projects = await env.DB.prepare(
+    "SELECT id, name, public_id, created_at FROM projects WHERE owner_user_id = ? AND archived_at IS NULL ORDER BY created_at ASC"
+  ).bind(user.user_id).all();
+  return response({
+    authenticated: true,
+    user: { id: user.user_id, email: user.email },
+    projects: projects.results || [],
+    csrf_token: getCookie(request, CSRF_COOKIE),
+    email_verification_required: false,
+    password_reset_available: false
+  }, 200, cors);
+}
+
+async function authLogout(request, env, cors) {
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
+  const token = getCookie(request, SESSION_COOKIE);
+  if (token) {
+    const tokenHash = await sha256(token);
+    await env.DB.prepare(
+      "UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL"
+    ).bind(new Date().toISOString(), tokenHash).run();
+  }
+  const headers = appendCookies(new Headers(cors), [
+    sessionCookie("", 0),
+    csrfCookie("", 0)
+  ]);
+  return response({ ok: true }, 200, headers);
 }
 
 function classify(type, rating, text) {
@@ -49,7 +318,7 @@ function classify(type, rating, text) {
   return { tags, priority };
 }
 
-function validEmail(value) {
+function validFeedbackEmail(value) {
   return !value || (typeof value === "string" &&
     value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
 }
@@ -67,6 +336,15 @@ async function handle(request, env) {
   if (url.pathname === "/api/health" && request.method === "GET") {
     return response({ ok: true, service: "VibeFeedback API", version: 1 }, 200, cors);
   }
+
+  if (url.pathname === "/api/auth/register" && request.method === "POST")
+    return authRegister(request, env, cors);
+  if (url.pathname === "/api/auth/login" && request.method === "POST")
+    return authLogin(request, env, cors);
+  if (url.pathname === "/api/auth/me" && request.method === "GET")
+    return authMe(request, env, cors);
+  if (url.pathname === "/api/auth/logout" && request.method === "POST")
+    return authLogout(request, env, cors);
 
   if (url.pathname === "/api/feedback" && request.method === "POST") {
     const length = Number(request.headers.get("Content-Length") || 0);
@@ -86,7 +364,7 @@ async function handle(request, env) {
     if (text.length < 3 || text.length > 5000) return response({ error: "Text must be 3–5000 characters" }, 400, cors);
     if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5))
       return response({ error: "Rating must be between 1 and 5" }, 400, cors);
-    if (!validEmail(email)) return response({ error: "Invalid email address" }, 400, cors);
+    if (!validFeedbackEmail(email)) return response({ error: "Invalid email address" }, 400, cors);
 
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
@@ -164,6 +442,9 @@ async function handle(request, env) {
 export default {
   async fetch(request, env) {
     try { return await handle(request, env); }
-    catch (error) { return response({ error: "Internal server error" }, 500); }
+    catch (error) {
+      console.error("Unhandled Worker error:", error?.message || "unknown error");
+      return response({ error: "Internal server error" }, 500);
+    }
   }
 };
