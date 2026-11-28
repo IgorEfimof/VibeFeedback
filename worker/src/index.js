@@ -213,6 +213,7 @@ async function authRegister(request, env, cors) {
       password_reset_available: false
     }, 201, headers);
   } catch (error) {
+    console.error("Account creation failed:", error?.message || "unknown error");
     if (String(error?.message || "").includes("UNIQUE")) return response({ error: "An account with this email already exists." }, 409, cors);
     return response({ error: "Could not create account." }, 500, cors);
   }
