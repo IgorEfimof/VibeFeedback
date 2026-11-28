@@ -82,7 +82,7 @@ A project's public identifier may allow submission only; it must never grant rea
 - [x] Add PBKDF2 password hashing and hashed random session tokens.
 - [x] Add strict Origin checks and CSRF validation for logout.
 - [x] Add D1-backed rate-limit storage migration.
-- [ ] Validate Worker syntax and test auth flows against a disposable test database.
+- [x] Validate Worker syntax and test auth flows against a disposable local D1 database (registration, duplicate rejection, session, logout, invalid login, valid login).
 - [x] Rotate rate-limit bucket hashes per time window and prune records older than 24 hours.
 - [ ] Review and merge the feature PR.
 - [ ] Apply migration 0003 to production D1 after merge.
