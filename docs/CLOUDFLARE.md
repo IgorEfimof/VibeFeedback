@@ -1,79 +1,106 @@
-# Подключение Cloudflare Worker и D1
+# Cloudflare: окружение, база данных и публикация
 
-Эта инструкция создаёт отдельный серверный API. Она **не публикует административный ключ в браузере**.
+Этот документ описывает текущую конфигурацию VibeFeedback. Production и preview используют разные Cloudflare Worker и D1-базы. Не подключайте preview к production-базе.
 
-## 1. Создать базу D1
+## Production
 
-В Cloudflare Dashboard откройте **Workers & Pages → D1 SQL Database → Create database**.
+- Pages: [https://vibefeedback.pages.dev/](https://vibefeedback.pages.dev/)
+- Worker: [https://vibefeedback-api.rromanov2023.workers.dev](https://vibefeedback-api.rromanov2023.workers.dev)
+- D1 database: `vibefeedback-db`
+- Конфигурация: `worker/wrangler.toml`
 
-Имя базы: `vibefeedback-db`.
+## Preview
 
-Скопируйте Database ID и вставьте его вместо `REPLACE_WITH_D1_DATABASE_ID` в `worker/wrangler.toml`.
+- Pages project: `vibefeedback`, отдельная ветка публикации для каждого pull request (`pr-<номер>`)
+- Worker: `vibefeedback-api-preview`
+- D1 database: `vibefeedback-preview-db`
+- Конфигурация: `worker/wrangler.preview.toml`
 
-## 2. Применить схему
+Preview предназначен для проверки изменений до их попадания в `main`. Не используйте в нём реальные пользовательские данные.
 
-Из каталога `worker` выполните:
+## Настройка Cloudflare
 
-```bash
-npx wrangler d1 migrations apply vibefeedback-db --remote
-```
+### 1. D1
 
-Если Wrangler попросит авторизацию, выполните `npx wrangler login`.
+Production-конфигурация уже содержит имя и ID базы `vibefeedback-db`, preview-конфигурация — `vibefeedback-preview-db`. При создании нового окружения создайте отдельную D1-базу и укажите её ID в соответствующем TOML-файле.
 
-## 3. Задать административный ключ
-
-Сгенерируйте длинный случайный ключ и сохраните его как Worker Secret:
-
-```bash
-npx wrangler secret put ADMIN_API_KEY
-```
-
-Не вставляйте этот ключ в `index.html`, публичный репозиторий или встраиваемую форму.
-
-## 4. Развернуть Worker
+Миграции находятся в `worker/migrations/`. Для production из каталога `worker`:
 
 ```bash
-cd worker
-npm install -g wrangler
-wrangler deploy
+npx wrangler@4 d1 migrations apply vibefeedback-db --remote
 ```
 
-После публикации сохраните адрес Worker, например `https://vibefeedback-api.<account>.workers.dev`.
-
-Проверка:
+Для preview:
 
 ```bash
-curl https://ВАШ-WORKER.workers.dev/api/health
+npx wrangler@4 d1 migrations apply vibefeedback-preview-db --remote --config wrangler.preview.toml
 ```
 
-## 5. Разрешённый домен
+Не редактируйте уже применённые миграции. Для изменений схемы добавляйте новую миграцию со следующим свободным номером.
 
-В `worker/wrangler.toml` переменная `ALLOWED_ORIGINS` задаёт список origin через запятую. Для GitHub Pages используется origin `https://igorefimof.github.io` (без пути репозитория).
+### 2. Переменные и секреты Worker
 
-Если форма будет встроена на другой сайт, добавьте его origin в список и повторно разверните Worker. Не используйте `*` для приватных данных.
+В `worker/wrangler.toml` и `worker/wrangler.preview.toml` задана переменная `ALLOWED_ORIGINS`. Она определяет разрешённые источники браузерных запросов. При добавлении нового домена обновите список и опубликуйте Worker.
 
-## 6. Тест приёма отзыва
+Для автоматической публикации в GitHub Actions должны быть настроены repository secrets:
 
-```bash
-curl -X POST https://ВАШ-WORKER.workers.dev/api/feedback \
-  -H "Content-Type: application/json" \
-  -d '{"type":"idea","rating":5,"text":"Проверка серверного сохранения","email":"","page":"test"}'
+- `CLOUDFLARE_API_TOKEN` — API-токен Cloudflare с необходимыми правами на Workers, Pages и D1.
+- `CLOUDFLARE_ACCOUNT_ID` — ID аккаунта Cloudflare.
+
+Секрет `ADMIN_API_KEY` нужен только для оставшихся совместимых административных маршрутов `GET/PATCH /api/feedback`. Не добавляйте его в `index.html), frontend-настройки или публичные формы. Основной пользовательский интерфейс работает через аккаунты и проектные маршруты API.
+
+### 3. Публикация
+
+При push в `main` GitHub Actions выполняет проверки, применяет D1-миграции и публикует Worker и Pages. Для pull request запускаются проверки и изолированное preview-развёртывание.
+
+Не запускайте ручную публикацию с preview-конфигурацией против production-окружения.
+
+## Проверка после публикации
+
+Откройте:
+
+```text
+https://vibefeedback-api.rromanov2023.workers.dev/api/health
 ```
 
-Для чтения списка нужен административный ключ:
+Ожидаемый ответ:
 
-```bash
-curl https://ВАШ-WORKER.workers.dev/api/feedback \
-  -H "Authorization: Bearer ВАШ_АДМИН_КЛЮЧ"
+```json
+{"ok":true,"service":"VibeFeedback API","version":1}
 ```
 
-## Что пока не реализовано
+Затем откройте основной сайт: [https://vibefeedback.pages.dev/](https://vibefeedback.pages.dev/). Проверьте регистрацию/вход тестового аккаунта, создание проекта и отправку тестового отзыва. Не используйте для теста чужие учётные данные.
 
-Это начальный API, а не готовая многопользовательская SaaS-система:
-- нет регистрации пользователей, восстановления пароля и сессий;
-- все отзывы пока относятся к одному проекту `default`;
-- административное чтение защищено общим секретом, поэтому его нельзя вызывать напрямую из публичной HTML-страницы;
-- публичный endpoint приёма нужно дополнить антиспамом и ограничением частоты запросов;
-- интерфейс пока сохраняет отзывы в localStorage и ещё не синхронизирован с API.
+## Основные маршруты API
 
-Следующий этап — добавить безопасную авторизацию и подключить интерфейс к серверу так, чтобы у каждого аккаунта были отдельные проекты и данные.
+| Метод | Маршрут | Доступ |
+|---|---|---|
+| `GET` | `/api/health` | Публичный |
+| `POST` | `/api/auth/register` | Публичный, с ограничением частоты |
+| `POST` | `/api/auth/login` | Публичный, с ограничением частоты |
+| `GET` | `/api/auth/me` | По сессионной cookie |
+| `POST` | `/api/auth/logout` | Сессия + CSRF |
+| `GET` | `/api/projects/{projectId}/feedback` | Владелец проекта |
+| `PATCH` | `/api/projects/{projectId}/feedback` | Владелец проекта + CSRF |
+| `POST` | `/api/feedback` | Публичный, по публичному ID проекта |
+
+Совместимые административные маршруты `GET/PATCH /api/feedback` требуют заголовок `Authorization: Bearer <ADMIN_API_KEY>`. Не вызывайте их из публичного браузерного приложения: секрет нельзя раскрывать клиенту.
+
+## Меры безопасности, реализованные сейчас
+
+- Пароли хешируются PBKDF2-SHA-256 с солью.
+- Сессионный токен хранится в cookie с флагами HttpOnly, Secure и SameSite=Lax.
+- Для изменяющих действий применяется CSRF-проверка.
+- Проверяется Origin браузерного запроса.
+- Регистрация: не более 5 попыток с одного IP за 1 час.
+- Вход: не более 10 попыток с одного IP за 15 минут.
+- Публичная форма: не более 20 отправок с одного IP за 10 минут.
+- Для ограничения частоты используются ротируемые SHA-256-хеши; исходные IP в таблице лимитов не сохраняются.
+
+Ограничения не заменяют полноценную антиспам-систему и мониторинг злоупотреблений.
+
+## Известные продуктовые ограничения
+
+На текущий момент не реализованы подтверждение email, восстановление пароля, самостоятельное удаление аккаунта и экспорт персональных данных. Эти функции требуют отдельного проектирования. Не обещайте пользователям наличие таких возможностей до их фактической реализации.
+
+Перед широким коммерческим запуском необходимо отдельно подготовить и проверить политику конфиденциальности, условия использования, правила хранения и удаления данных, а также процедуру обработки запросов пользователей.
