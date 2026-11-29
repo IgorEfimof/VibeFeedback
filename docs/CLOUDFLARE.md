@@ -47,7 +47,7 @@ npx wrangler@4 d1 migrations apply vibefeedback-preview-db --remote --config wra
 - `CLOUDFLARE_API_TOKEN` — API-токен Cloudflare с необходимыми правами на Workers, Pages и D1.
 - `CLOUDFLARE_ACCOUNT_ID` — ID аккаунта Cloudflare.
 
-Секрет `ADMIN_API_KEY` нужен только для оставшихся совместимых административных маршрутов `GET/PATCH /api/feedback`. Не добавляйте его в `index.html), frontend-настройки или публичные формы. Основной пользовательский интерфейс работает через аккаунты и проектные маршруты API.
+Секрет `ADMIN_API_KEY` нужен только для оставшихся совместимых административных маршрутов `GET/PATCH /api/feedback`. Не добавляйте его в `index.html`, настройки frontend или публичные формы. Основной пользовательский интерфейс работает через аккаунты и проектные маршруты API.
 
 ### 3. Публикация
 
