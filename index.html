@@ -723,6 +723,7 @@ async function logoutAccount(){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось завершить сеанс');
   accountState={user:null,projects:[],csrf:''};
+  personalMode=false;personalProjectId='';personalProjectName='';state.items=[];
   accountMode='login';accountNotice='Вы вышли из аккаунта.';accountNoticeType='ok';
   renderAccount();
  }catch(error){
@@ -877,7 +878,7 @@ function openDetail(id){
   '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select></div>'+
   '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
   '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
-  '<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button></div>';
+  '+(personalMode?'':'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>')+'</div>';
  openOverlay('detail-overlay');
 }
 async function saveDetail(id){
@@ -972,7 +973,7 @@ function importJSON(inp){
  r.readAsText(f);
  inp.value='';
 }
-function loadDemo(){serverMode=false;state={items:seed()};save();renderAll();toast('Демо-данные загружены 🎲')}
+function loadDemo(){serverMode=false;personalMode=false;personalProjectId='';personalProjectName='';state={items:seed()};save();renderAll();toast('Демо-данные загружены 🎲')}
 function clearAll(){
  if(serverMode){toast('Сначала выйдите из режима просмотра общей базы, обновив страницу.');return}
  if(confirm('Удалить все отзывы и очистить бэклог?')){state={items:[]};save();renderAll();toast('Данные очищены')}
