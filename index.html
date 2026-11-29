@@ -728,7 +728,8 @@ async function exportAccountData(){
    throw new Error(accountErrorMessage(result.error||'Не удалось экспортировать данные'));
   }
   const blob=await response.blob();
-  const url=URL.createObjectURL(blob);
+  const downloadBlob=new Blob(["\uFEFF",blob],{type:"application/json;charset=utf-8"});
+  const url=URL.createObjectURL(downloadBlob);
   const link=document.createElement('a');
   link.href=url;link.download='vibefeedback-account-export.json';
   document.body.appendChild(link);link.click();link.remove();
