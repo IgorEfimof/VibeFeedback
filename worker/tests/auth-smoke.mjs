@@ -104,4 +104,29 @@ const signedIn = await request("/api/auth/me", {
 });
 assert.equal((await signedIn.json()).authenticated, true, "New login session should authenticate");
 
-console.log("Auth smoke test passed: register, duplicate rejection, session, logout, invalid login, valid login.");
+for (let index = 0; index < 19; index += 1) {
+  const accepted = await request("/api/feedback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      project_public_id: meBody.projects[0].public_id,
+      type: "idea",
+      rating: 4,
+      text: "Smoke-test feedback submission number " + (index + 2)
+    })
+  });
+  assert.equal(accepted.status, 201, "Feedback rate limit should allow the first 20 submissions");
+}
+const rateLimitedFeedback = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    project_public_id: meBody.projects[0].public_id,
+    type: "idea",
+    rating: 4,
+    text: "This 21st feedback submission should be rate limited"
+  })
+});
+assert.equal(rateLimitedFeedback.status, 429, "The 21st feedback submission in a 10-minute window should be rate limited");
+
+console.log("Smoke test passed: auth lifecycle, feedback submission, backlog, and public feedback rate limit.");
