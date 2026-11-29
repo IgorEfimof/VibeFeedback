@@ -104,4 +104,32 @@ const signedIn = await request("/api/auth/me", {
 });
 assert.equal((await signedIn.json()).authenticated, true, "New login session should authenticate");
 
-console.log("Auth smoke test passed: register, duplicate rejection, session, logout, invalid login, valid login.");
+const feedbackResponse = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    project_public_id: meBody.projects[0].public_id,
+    type: "bug",
+    rating: 1,
+    text: "Не работает оплата после нажатия кнопки"
+  })
+});
+assert.equal(feedbackResponse.status, 201, `Feedback should be saved: ${await feedbackResponse.clone().text()}`);
+const feedbackBody = await feedbackResponse.json();
+assert.equal(feedbackBody.ok, true);
+assert.ok(["rules", "llm"].includes(feedbackBody.classification_source));
+assert.equal(typeof feedbackBody.ai_category, "string");
+assert.ok(Array.isArray(feedbackBody.tags));
+assert.ok(["p0", "p1", "p2", "p3"].includes(feedbackBody.priority));
+
+const backlog = await request("/api/projects/" + encodeURIComponent(meBody.projects[0].id) + "/feedback", {
+  headers: { Cookie: loginAuth.cookie }
+});
+assert.equal(backlog.status, 200, "Personal backlog should return the new feedback");
+const backlogBody = await backlog.json();
+assert.equal(backlogBody.items.length, 1);
+assert.equal(backlogBody.items[0].id, feedbackBody.id);
+assert.equal(backlogBody.items[0].classification_source, feedbackBody.classification_source);
+assert.equal(backlogBody.items[0].ai_category, feedbackBody.ai_category);
+
+console.log("Smoke test passed: auth lifecycle, feedback submission, classification metadata, and personal backlog.");
