@@ -7,6 +7,10 @@ on:
     paths:
       - ".github/workflows/cloudflare-pages.yml"
       - "index.html"
+      - "privacy.html"
+      - "terms.html"
+      - "README.md"
+      - "docs/**"
       - "functions/**"
       - "worker/**"
   pull_request:
@@ -14,6 +18,10 @@ on:
     paths:
       - ".github/workflows/cloudflare-pages.yml"
       - "index.html"
+      - "privacy.html"
+      - "terms.html"
+      - "README.md"
+      - "docs/**"
       - "functions/**"
       - "worker/**"
 
