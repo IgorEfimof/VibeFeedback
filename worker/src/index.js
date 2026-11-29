@@ -409,6 +409,54 @@ async function handle(request, env) {
   if (url.pathname === "/api/auth/logout" && request.method === "POST")
     return authLogout(request, env, cors);
 
+  if (url.pathname === "/api/auth/export" && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return response({ error: "Authentication required" }, 401, cors);
+    const projectsResult = await env.DB.prepare(
+      "SELECT id, name, public_id, created_at, updated_at, archived_at FROM projects WHERE owner_user_id = ? ORDER BY created_at ASC"
+    ).bind(user.user_id).all();
+    const projects = projectsResult.results || [];
+    const feedbackResult = await env.DB.prepare(
+      "SELECT f.id, f.project_id, p.name AS project_name, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at FROM feedback f JOIN projects p ON p.id = f.project_id WHERE p.owner_user_id = ? ORDER BY f.created_at ASC"
+    ).bind(user.user_id).all();
+    const feedback = (feedbackResult.results || []).map(row => {
+      let tags = [];
+      try { tags = JSON.parse(row.tags_json || "[]"); } catch {}
+      return {
+        id: row.id,
+        project_id: row.project_id,
+        project_name: row.project_name,
+        type: row.type,
+        rating: row.rating,
+        text: row.text,
+        email: row.email,
+        page: row.page,
+        tags,
+        priority: row.priority,
+        status: row.status,
+        created_at: row.created_at
+      };
+    });
+    const data = {
+      format: "vibefeedback-account-export",
+      version: 1,
+      exported_at: new Date().toISOString(),
+      account: { id: user.user_id, email: user.email },
+      projects,
+      feedback
+    };
+    return new Response(JSON.stringify(data, null, 2), {
+      status: 200,
+      headers: {
+        ...cors,
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="vibefeedback-account-export.json"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  }
+
   if (url.pathname === "/api/auth/account" && request.method === "DELETE") {
     if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
     if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
