@@ -105,7 +105,7 @@ const signedIn = await request("/api/auth/me", {
 });
 assert.equal((await signedIn.json()).authenticated, true, "New login session should authenticate");
 
-for (let index = 0; index < 19; index += 1) {
+for (let index = 0; index < 20; index += 1) {
   const accepted = await request("/api/feedback", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
