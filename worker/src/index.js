@@ -326,7 +326,7 @@ async function listProjectFeedback(request, env, cors, projectId) {
   const url = new URL(request.url);
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 100)));
   const result = await env.DB.prepare(
-    "SELECT id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at FROM feedback WHERE project_id = ? ORDER BY created_at DESC LIMIT ?"
+    "SELECT id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at, ai_category, ai_sentiment, ai_summary, classification_source, ai_classified_at FROM feedback WHERE project_id = ? ORDER BY created_at DESC LIMIT ?"
   ).bind(access.project.id, limit).all();
   const items = (result.results || []).map(row => ({
     ...row,
@@ -450,17 +450,25 @@ async function handle(request, env) {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
-    const { tags, priority } = classify(type, rating, text);
+    const ruleResult = classify(type, rating, text);
+    const aiResult = await classifyWithLLM(env, type, rating, text);
+    const tags = aiResult ? aiResult.tags : ruleResult.tags;
+    const priority = aiResult ? aiResult.priority : ruleResult.priority;
+    const aiCategory = aiResult ? aiResult.category : (ruleResult.tags[0] || "Другое");
+    const aiSentiment = aiResult ? aiResult.sentiment : null;
+    const aiSummary = aiResult ? aiResult.summary : null;
+    const classificationSource = aiResult ? "llm" : "rules";
+    const aiClassifiedAt = aiResult ? new Date().toISOString() : null;
 
     try {
       await env.DB.prepare(
-        "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)"
-      ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt).run();
+        "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at, ai_category, ai_sentiment, ai_summary, classification_source, ai_classified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?)"
+      ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt, aiCategory, aiSentiment, aiSummary, classificationSource, aiClassifiedAt).run();
     } catch (error) {
       return response({ error: "Could not save feedback" }, 500, cors);
     }
 
-    return response({ ok: true, id, created_at: createdAt, tags, priority }, 201, cors);
+    return response({ ok: true, id, created_at: createdAt, tags, priority, ai_category: aiCategory, ai_sentiment: aiSentiment, ai_summary: aiSummary, classification_source: classificationSource }, 201, cors);
   }
 
   if (url.pathname === "/api/feedback" && request.method === "PATCH") {
@@ -505,7 +513,7 @@ async function handle(request, env) {
     const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 100)));
     try {
       const result = await env.DB.prepare(
-        "SELECT id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at FROM feedback ORDER BY created_at DESC LIMIT ?"
+        "SELECT id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at, ai_category, ai_sentiment, ai_summary, classification_source, ai_classified_at FROM feedback ORDER BY created_at DESC LIMIT ?"
       ).bind(limit).all();
       const items = (result.results || []).map(row => ({
         ...row,
