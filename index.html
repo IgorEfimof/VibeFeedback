@@ -975,6 +975,7 @@ function importJSON(inp){
 }
 function loadDemo(){serverMode=false;personalMode=false;personalProjectId='';personalProjectName='';state={items:seed()};save();renderAll();toast('Демо-данные загружены 🎲')}
 function clearAll(){
+ if(personalMode){toast('Очистка личного бэклога будет доступна отдельным подтверждённым действием.');return}
  if(serverMode){toast('Сначала выйдите из режима просмотра общей базы, обновив страницу.');return}
  if(confirm('Удалить все отзывы и очистить бэклог?')){state={items:[]};save();renderAll();toast('Данные очищены')}
 }
