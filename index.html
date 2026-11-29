@@ -878,7 +878,7 @@ function openDetail(id){
   '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select></div>'+
   '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
   '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
-  '+(personalMode?'':'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>')+'</div>';
+  (personalMode?'':'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>')+'</div>';
  openOverlay('detail-overlay');
 }
 async function saveDetail(id){
