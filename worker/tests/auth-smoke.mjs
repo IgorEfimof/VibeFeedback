@@ -43,6 +43,9 @@ const health = await request("/api/health");
 assert.equal(health.status, 200, "Worker health endpoint should respond");
 assert.equal((await health.json()).ok, true);
 
+const unauthenticatedExport = await request("/api/auth/export");
+assert.equal(unauthenticatedExport.status, 401, "Data export must require authentication");
+
 const registration = await request("/api/auth/register", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -129,6 +132,23 @@ const rateLimitedFeedback = await request("/api/feedback", {
   })
 });
 assert.equal(rateLimitedFeedback.status, 429, "The 21st feedback submission in a 10-minute window should be rate limited");
+
+const accountExport = await request("/api/auth/export", {
+  headers: { Cookie: loginAuth.cookie }
+});
+assert.equal(accountExport.status, 200, "Authenticated account export should succeed");
+assert.match(accountExport.headers.get("content-disposition") || "", /attachment.*vibefeedback-account-export\.json/i);
+assert.equal(accountExport.headers.get("cache-control"), "no-store");
+const exportBody = await accountExport.json();
+assert.equal(exportBody.format, "vibefeedback-account-export");
+assert.equal(exportBody.account.email, email);
+assert.equal(exportBody.projects.length, 1);
+assert.equal(exportBody.feedback.length, 20, "Export should include this account's project feedback");
+assert.ok(exportBody.feedback.every(item => item.project_id === exportBody.projects[0].id));
+assert.ok(!JSON.stringify(exportBody).includes("password_hash"));
+assert.ok(!JSON.stringify(exportBody).includes("password_salt"));
+assert.ok(!JSON.stringify(exportBody).includes("token_hash"));
+assert.ok(!JSON.stringify(exportBody).includes("csrf"));
 
 const invalidDelete = await request("/api/auth/account", {
   method: "DELETE",
