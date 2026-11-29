@@ -299,6 +299,61 @@ async function authLogout(request, env, cors) {
   return response({ ok: true }, 200, headers);
 }
 
+
+async function requireOwnedProject(request, env, projectId, cors) {
+  const user = await currentUser(request, env);
+  if (!user) return { error: response({ error: "Authentication required" }, 401, cors) };
+  if (!projectId || projectId.length > 100)
+    return { error: response({ error: "Invalid project id" }, 400, cors) };
+  const project = await env.DB.prepare(
+    "SELECT id, name FROM projects WHERE id = ? AND owner_user_id = ? AND archived_at IS NULL LIMIT 1"
+  ).bind(projectId, user.user_id).first();
+  if (!project) return { error: response({ error: "Project not found" }, 404, cors) };
+  return { user, project };
+}
+
+async function listProjectFeedback(request, env, cors, projectId) {
+  const access = await requireOwnedProject(request, env, projectId, cors);
+  if (access.error) return access.error;
+  const url = new URL(request.url);
+  const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 100)));
+  const result = await env.DB.prepare(
+    "SELECT id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at FROM feedback WHERE project_id = ? ORDER BY created_at DESC LIMIT ?"
+  ).bind(access.project.id, limit).all();
+  const items = (result.results || []).map(row => ({
+    ...row,
+    tags: (() => { try { return JSON.parse(row.tags_json || "[]"); } catch { return []; } })()
+  }));
+  return response({ ok: true, project: access.project, items }, 200, cors);
+}
+
+async function updateProjectFeedback(request, env, cors, projectId) {
+  const access = await requireOwnedProject(request, env, projectId, cors);
+  if (access.error) return access.error;
+  if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const body = parsed.value;
+  const id = typeof body.id === "string" ? body.id.trim() : "";
+  const status = body.status;
+  const priority = body.priority;
+  const tags = body.tags;
+  if (!id || id.length > 100) return response({ error: "Invalid feedback id" }, 400, cors);
+  if (!VALID_STATUSES.has(status)) return response({ error: "Invalid status" }, 400, cors);
+  if (!VALID_PRIORITIES.has(priority)) return response({ error: "Invalid priority" }, 400, cors);
+  if (!Array.isArray(tags) || tags.length > 20 ||
+      tags.some(tag => typeof tag !== "string" || !tag.trim() || tag.length > 60)) {
+    return response({ error: "Invalid tags" }, 400, cors);
+  }
+  const cleanTags = tags.map(tag => tag.trim());
+  const result = await env.DB.prepare(
+    "UPDATE feedback SET status = ?, priority = ?, tags_json = ? WHERE id = ? AND project_id = ?"
+  ).bind(status, priority, JSON.stringify(cleanTags), id, access.project.id).run();
+  if (!result.meta || result.meta.changes < 1)
+    return response({ error: "Feedback not found in this project" }, 404, cors);
+  return response({ ok: true, id, status, priority, tags: cleanTags }, 200, cors);
+}
+
 function classify(type, rating, text) {
   const value = String(text || "").toLowerCase();
   const rules = [
@@ -346,6 +401,13 @@ async function handle(request, env) {
   if (url.pathname === "/api/auth/logout" && request.method === "POST")
     return authLogout(request, env, cors);
 
+  const projectFeedbackMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/feedback$/);
+  if (projectFeedbackMatch && request.method === "GET")
+    return listProjectFeedback(request, env, cors, decodeURIComponent(projectFeedbackMatch[1]));
+  if (projectFeedbackMatch && request.method === "PATCH")
+    return updateProjectFeedback(request, env, cors, decodeURIComponent(projectFeedbackMatch[1]));
+
+
   if (url.pathname === "/api/feedback" && request.method === "POST") {
     const length = Number(request.headers.get("Content-Length") || 0);
     if (length > 20000) return response({ error: "Request is too large" }, 413, cors);
@@ -366,6 +428,17 @@ async function handle(request, env) {
       return response({ error: "Rating must be between 1 and 5" }, 400, cors);
     if (!validFeedbackEmail(email)) return response({ error: "Invalid email address" }, 400, cors);
 
+    let projectId = "default";
+    const projectPublicId = typeof body.project_public_id === "string" ? body.project_public_id.trim() : "";
+    if (projectPublicId) {
+      if (projectPublicId.length > 100) return response({ error: "Invalid project identifier" }, 400, cors);
+      const project = await env.DB.prepare(
+        "SELECT id FROM projects WHERE public_id = ? AND archived_at IS NULL LIMIT 1"
+      ).bind(projectPublicId).first();
+      if (!project) return response({ error: "Project not found" }, 404, cors);
+      projectId = project.id;
+    }
+
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
@@ -374,7 +447,7 @@ async function handle(request, env) {
     try {
       await env.DB.prepare(
         "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)"
-      ).bind(id, "default", type, rating, text, email, page, JSON.stringify(tags), priority, createdAt).run();
+      ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt).run();
     } catch (error) {
       return response({ error: "Could not save feedback" }, 500, cors);
     }
