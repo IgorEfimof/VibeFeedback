@@ -1,4 +1,5 @@
-const WORKER_ORIGIN = "https://vibefeedback-api.rromanov2023.workers.dev";
+const PRODUCTION_WORKER_ORIGIN = "https://vibefeedback-api.rromanov2023.workers.dev";
+const PREVIEW_WORKER_ORIGIN = "https://vibefeedback-api-preview.rromanov2023.workers.dev";
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -24,7 +25,15 @@ export async function onRequest(context) {
     return jsonError("Not found", 404);
   }
 
-  const target = new URL(incoming.pathname + incoming.search, WORKER_ORIGIN);
+  // Route branch previews to the isolated preview Worker automatically.
+  // The production hostname continues to use the production Worker.
+  const isBranchPreview = incoming.hostname.endsWith(".vibefeedback.pages.dev") &&
+    incoming.hostname !== "vibefeedback.pages.dev";
+  const workerOrigin = context.env?.API_ORIGIN ||
+    (isBranchPreview ? PREVIEW_WORKER_ORIGIN : PRODUCTION_WORKER_ORIGIN);
+  let target;
+  try { target = new URL(incoming.pathname + incoming.search, workerOrigin); }
+  catch { return jsonError("API_ORIGIN is invalid.", 500); }
   const headers = new Headers(request.headers);
 
   // The upstream sees the original Pages origin, which is already allowlisted

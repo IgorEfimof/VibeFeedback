@@ -403,6 +403,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
 const KEY='vibefeedback_v1';
 // Cloudflare Pages uses its same-origin /api proxy. The GitHub Pages fallback keeps direct Worker access.
 const API_BASE=location.hostname.endsWith('.github.io')?'https://vibefeedback-api.rromanov2023.workers.dev':'';
+const URL_PROJECT_PUBLIC_ID=new URLSearchParams(location.search).get('project')||'';
 const TYPES={
  idea:{l:'Идея',i:'💡',c:'#a855f7'},
  bug:{l:'Баг',i:'🐛',c:'#ef4444'},
@@ -429,6 +430,7 @@ let state={items:[]};
 let adminApiKey='';
 let serverMode=false;
 let accountState={user:null,projects:[],csrf:''};
+let personalMode=false,personalProjectId='',personalProjectName='';
 let accountMode='login';
 let accountNotice='';
 let accountNoticeType='';
@@ -504,7 +506,9 @@ async function addFeedback(d){
  const localIt={id:uid(),ts:Date.now(),type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—',tags:autoTags(d.text),status:'new',priority:autoPriority(d.type,d.rating)};
  let synced=false;
  try{
-  const response=await fetch(API_BASE+'/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—'})});
+  const projectPublicId=URL_PROJECT_PUBLIC_ID||(accountState.user&&accountState.projects[0]?accountState.projects[0].public_id:'');
+   const payload={type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—'};if(projectPublicId)payload.project_public_id=projectPublicId;
+   const response=await fetch(API_BASE+'/api/feedback',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Server error');
   localIt.id=result.id||localIt.id;
@@ -621,12 +625,12 @@ function renderAccount(){
    '<div class="account-project"><h4>Ваши проекты</h4>';
   if(accountState.projects.length){
    html+=accountState.projects.map(function(p){
-    return '<div style="padding:8px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">Проект создан и закреплён за вашим аккаунтом</div></div>';
+    return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">Личный бэклог проекта</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть личный бэклог</button></div>';
    }).join('');
   }else{
    html+='<p class="tiny-note">Пока нет активных проектов.</p>';
   }
-  html+='</div><div class="account-alert">Аккаунт и проект созданы. Подключение личного бэклога и управление отзывами появятся на следующем этапе. Данные других пользователей этому аккаунту не доступны.</div>'+
+  html+='</div><div class="account-alert">Отзывы, отправленные с кодом проекта, попадут в ваш личный бэклог. Доступ к нему есть только у владельца проекта.</div>'+
    '<div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
  }else{
   html+='<div class="account-switch">'+
@@ -646,6 +650,7 @@ function renderAccount(){
  if(registerTab)registerTab.addEventListener('click',function(){accountMode='register';accountNotice='';renderAccount()});
  const form=document.getElementById('account-form');
  if(form)form.addEventListener('submit',submitAccountForm);
+ root.querySelectorAll('[data-open-personal-backlog]').forEach(function(button){button.addEventListener('click',function(){loadPersonalBacklog(button.dataset.openPersonalBacklog,button.dataset.projectName||'Проект')})});
  const logout=document.getElementById('account-logout');
  if(logout)logout.addEventListener('click',logoutAccount);
 }
@@ -718,6 +723,7 @@ async function logoutAccount(){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось завершить сеанс');
   accountState={user:null,projects:[],csrf:''};
+  personalMode=false;personalProjectId='';personalProjectName='';state.items=[];
   accountMode='login';accountNotice='Вы вышли из аккаунта.';accountNoticeType='ok';
   renderAccount();
  }catch(error){
@@ -727,6 +733,17 @@ async function logoutAccount(){
 function initAccount(){
  renderAccount();
  refreshAccount(true);
+}
+
+async function loadPersonalBacklog(projectId,projectName){
+ if(!accountState.user){toast('Сначала войдите в аккаунт.');return}
+ try{
+  const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback?limit=500',{method:'GET',credentials:'same-origin',cache:'no-store'});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить личный бэклог');
+  state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2'}});
+  personalMode=true;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Личный бэклог загружен: '+state.items.length+' отзывов');
+ }catch(error){toast('Ошибка загрузки: '+error.message)}
 }
 
 /* ===== Дашборд ===== */
@@ -830,6 +847,7 @@ function card(it){
 async function setStatus(id,st){
  const it=state.items.find(function(x){return x.id===id});
  if(!it||!STATUS[st])return;
+ if(personalMode){try{const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({id:id,status:st,priority:it.priority||'p2',tags:it.tags||[]})});const result=await response.json().catch(function(){return {}});if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось обновить отзыв');it.status=st;renderAll();toast('Статус сохранён в личном бэклоге ✅')}catch(error){toast('Ошибка сохранения: '+error.message)}return}
  if(serverMode){
   if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
   try{
@@ -860,7 +878,7 @@ function openDetail(id){
   '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select></div>'+
   '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
   '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
-  '<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button></div>';
+  (personalMode?'':'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>')+'</div>';
  openOverlay('detail-overlay');
 }
 async function saveDetail(id){
@@ -869,6 +887,7 @@ async function saveDetail(id){
  const status=document.getElementById('d-status').value;
  const priority=document.getElementById('d-priority').value;
  const tags=document.getElementById('d-tags').value.split(',').map(function(s){return s.trim()}).filter(Boolean).slice(0,20);
+ if(personalMode){try{const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({id:id,status:status,priority:priority,tags:tags})});const result=await response.json().catch(function(){return {}});if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось сохранить изменения');it.status=status;it.priority=priority;it.tags=tags;closeOverlay('detail-overlay');renderAll();toast('Изменения сохранены в личном бэклоге ✅')}catch(error){toast('Ошибка сохранения: '+error.message)}return}
  if(serverMode){
   if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
   try{
@@ -885,6 +904,7 @@ async function saveDetail(id){
  toast('Карточка обновлена ✅');
 }
 function delItem(id){
+ if(personalMode){toast('Удаление отзывов подключим отдельным безопасным действием.');return}
  if(serverMode){toast('Общая база пока доступна только для просмотра.');return}
  if(!confirm('Удалить отзыв из бэклога?'))return;
  state.items=state.items.filter(function(x){return x.id!==id});
@@ -953,8 +973,9 @@ function importJSON(inp){
  r.readAsText(f);
  inp.value='';
 }
-function loadDemo(){serverMode=false;state={items:seed()};save();renderAll();toast('Демо-данные загружены 🎲')}
+function loadDemo(){serverMode=false;personalMode=false;personalProjectId='';personalProjectName='';state={items:seed()};save();renderAll();toast('Демо-данные загружены 🎲')}
 function clearAll(){
+ if(personalMode){toast('Очистка личного бэклога будет доступна отдельным подтверждённым действием.');return}
  if(serverMode){toast('Сначала выйдите из режима просмотра общей базы, обновив страницу.');return}
  if(confirm('Удалить все отзывы и очистить бэклог?')){state={items:[]};save();renderAll();toast('Данные очищены')}
 }

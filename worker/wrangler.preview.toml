@@ -1,0 +1,12 @@
+name = "vibefeedback-api-preview"
+main = "src/index.js"
+compatibility_date = "2026-11-26"
+
+[vars]
+ALLOWED_ORIGINS = "https://vibefeedback.pages.dev,https://*.vibefeedback.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vibefeedback-preview-db"
+database_id = "07e1af09-bf6f-45f8-b73c-f6cd5c4a40bc"
+migrations_dir = "migrations"
