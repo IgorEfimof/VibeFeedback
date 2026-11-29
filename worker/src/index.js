@@ -36,7 +36,7 @@ function allowedOrigin(request, env) {
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
   const headers = {
-    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-CSRF-Token",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
@@ -408,6 +408,27 @@ async function handle(request, env) {
     return authMe(request, env, cors);
   if (url.pathname === "/api/auth/logout" && request.method === "POST")
     return authLogout(request, env, cors);
+
+  if (url.pathname === "/api/auth/account" && request.method === "DELETE") {
+    if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+    if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
+    const user = await currentUser(request, env);
+    if (!user) return response({ error: "Authentication required" }, 401, cors);
+    const parsed = await parseJson(request);
+    if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+    const confirmationEmail = typeof parsed.value.confirmation_email === "string"
+      ? parsed.value.confirmation_email.trim().toLowerCase() : "";
+    if (!confirmationEmail || confirmationEmail !== String(user.email).toLowerCase())
+      return response({ error: "Confirmation email does not match the account" }, 400, cors);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM feedback WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
+      env.DB.prepare("DELETE FROM projects WHERE owner_user_id = ?").bind(user.user_id),
+      env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.user_id),
+      env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.user_id)
+    ]);
+    const headers = appendCookies(new Headers(cors), [sessionCookie("", 0), csrfCookie("", 0)]);
+    return response({ ok: true, account_deleted: true }, 200, headers);
+  }
 
   const projectFeedbackMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/feedback$/);
   if (projectFeedbackMatch && request.method === "GET")

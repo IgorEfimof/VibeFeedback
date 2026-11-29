@@ -631,7 +631,7 @@ function renderAccount(){
    html+='<p class="tiny-note">Пока нет активных проектов.</p>';
   }
   html+='</div><div class="account-alert">Отзывы, отправленные с кодом проекта, попадут в ваш личный бэклог. Доступ к нему есть только у владельца проекта.</div>'+
-   '<div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
+   '<div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button><button class="btn danger" id="account-delete" type="button">Удалить аккаунт и данные</button></div>';
  }else{
   html+='<div class="account-switch">'+
    '<button class="btn '+(accountMode==='login'?'active':'')+'" id="account-show-login" type="button">Войти</button>'+
@@ -653,6 +653,8 @@ function renderAccount(){
  root.querySelectorAll('[data-open-personal-backlog]').forEach(function(button){button.addEventListener('click',function(){loadPersonalBacklog(button.dataset.openPersonalBacklog,button.dataset.projectName||'Проект')})});
  const logout=document.getElementById('account-logout');
  if(logout)logout.addEventListener('click',logoutAccount);
+ const remove=document.getElementById('account-delete');
+ if(remove)remove.addEventListener('click',deleteAccount);
 }
 function accountErrorMessage(message){
  const map={
@@ -712,6 +714,34 @@ async function submitAccountForm(event){
   accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
  }
 }
+async function deleteAccount(){
+ const email=accountState.user&&accountState.user.email?accountState.user.email:'';
+ if(!email)return;
+ const entered=window.prompt('Для подтверждения удаления введите адрес аккаунта:\n'+email);
+ if(entered===null)return;
+ if(entered.trim().toLowerCase()!==email.toLowerCase()){
+  accountNotice='Адрес не совпадает. Аккаунт не удалён.';accountNoticeType='error';renderAccount();return;
+ }
+ if(!window.confirm('Удалить аккаунт, все проекты, отзывы этих проектов и все активные сеансы? Это действие необратимо.'))return;
+ const button=document.getElementById('account-delete');
+ if(button){button.disabled=true;button.textContent='Удаляем…'}
+ try{
+  const response=await fetch(API_BASE+'/api/auth/account',{
+   method:'DELETE',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},
+   body:JSON.stringify({confirmation_email:entered.trim()})
+  });
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.account_deleted)throw new Error(accountErrorMessage(result.error||'Не удалось удалить аккаунт'));
+  accountState={user:null,projects:[],csrf:''};
+  personalMode=false;personalProjectId='';personalProjectName='';state.items=[];
+  accountMode='login';accountNotice='Аккаунт, проекты, отзывы этих проектов и серверные сеансы удалены.';accountNoticeType='ok';
+  renderAccount();renderAll();
+ }catch(error){
+  accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
+ }
+}
+
 async function logoutAccount(){
  const button=document.getElementById('account-logout');
  if(button){button.disabled=true;button.textContent='Выходим…'}
