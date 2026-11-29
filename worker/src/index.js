@@ -22,7 +22,15 @@ function allowedOrigin(request, env) {
   const origin = request.headers.get("Origin");
   if (!origin) return true;
   const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  return allowed.includes(origin);
+  return allowed.some(value => {
+    if (value === origin) return true;
+    if (value === "https://*.vibefeedback.pages.dev") {
+      return origin.startsWith("https://") &&
+        origin.endsWith(".vibefeedback.pages.dev") &&
+        origin !== "https://vibefeedback.pages.dev";
+    }
+    return false;
+  });
 }
 
 function corsHeaders(request, env) {
