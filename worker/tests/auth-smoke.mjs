@@ -130,4 +130,45 @@ const rateLimitedFeedback = await request("/api/feedback", {
 });
 assert.equal(rateLimitedFeedback.status, 429, "The 21st feedback submission in a 10-minute window should be rate limited");
 
-console.log("Smoke test passed: auth lifecycle, feedback submission, backlog, and public feedback rate limit.");
+const invalidDelete = await request("/api/auth/account", {
+  method: "DELETE",
+  headers: { Cookie: loginAuth.cookie, "Content-Type": "application/json" },
+  body: JSON.stringify({ confirmation_email: email })
+});
+assert.equal(invalidDelete.status, 403, "Account deletion must require a valid CSRF token");
+
+const deletion = await request("/api/auth/account", {
+  method: "DELETE",
+  headers: {
+    Cookie: loginAuth.cookie,
+    "X-CSRF-Token": loginAuth.csrf,
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify({ confirmation_email: email })
+});
+assert.equal(deletion.status, 200, `Account deletion should succeed: ${await deletion.clone().text()}`);
+assert.equal((await deletion.json()).account_deleted, true);
+
+const deletedSession = await request("/api/auth/me", {
+  headers: { Cookie: loginAuth.cookie }
+});
+assert.equal((await deletedSession.json()).authenticated, false, "Deleted account session must no longer authenticate");
+
+const deletedLogin = await request("/api/auth/login", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email, password })
+});
+assert.equal(deletedLogin.status, 401, "Deleted account credentials must no longer work");
+
+const deletedProjectFeedback = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.11" },
+  body: JSON.stringify({
+    project_public_id: meBody.projects[0].public_id,
+    type: "idea", rating: 4, text: "Submission to a deleted project must be rejected"
+  })
+});
+assert.equal(deletedProjectFeedback.status, 404, "Deleted project public ID must no longer accept feedback");
+
+console.log("Smoke test passed: auth lifecycle, feedback submission, rate limit, CSRF-protected account deletion, and data removal.");
