@@ -11,6 +11,7 @@ async function request(path, options = {}) {
     ...options,
     headers: {
       Origin: origin,
+      "CF-Connecting-IP": "198.51.100.10",
       ...(options.headers || {})
     }
   });
