@@ -81,7 +81,7 @@ https://vibefeedback-api.rromanov2023.workers.dev/api/health
 | `GET` | `/api/auth/me` | По сессионной cookie |
 | `POST` | `/api/auth/logout` | Сессия + CSRF |
 | `GET` | `/api/auth/export` | Только текущий авторизованный пользователь |
-| `DELETE` | `/api/auth/account` | Сессия + CSRF + подтверждение email |
+| `DELETE` | `/api/auth/account` | Сессия + CSRF + повторный ввод адреса аккаунта (без письма/кода) |
 | `GET` | `/api/projects/{projectId}/feedback` | Владелец проекта |
 | `PATCH` | `/api/projects/{projectId}/feedback` | Владелец проекта + CSRF |
 | `POST` | `/api/feedback` | Публичный, по публичному ID проекта |
