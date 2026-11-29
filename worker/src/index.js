@@ -396,7 +396,7 @@ function cleanAiResult(value) {
 async function classifyWithLLM(env, type, rating, text) {
   if (!env.GROQ_API_KEY) return null;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6500);
+  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
     const apiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -422,7 +422,7 @@ async function classifyWithLLM(env, type, rating, text) {
             additionalProperties: false
           }
         } },
-        max_completion_tokens: 400, temperature: 0.1
+        reasoning_effort: "low", max_completion_tokens: 700, temperature: 0.1
       })
     });
     if (!apiResponse.ok) { console.warn("Groq classification unavailable; using rules. HTTP", apiResponse.status); return null; }
