@@ -631,7 +631,7 @@ function renderAccount(){
    html+='<p class="tiny-note">Пока нет активных проектов.</p>';
   }
   html+='</div><div class="account-alert">Отзывы, отправленные с кодом проекта, попадут в ваш личный бэклог. Доступ к нему есть только у владельца проекта.</div>'+
-   '<div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button><button class="btn danger" id="account-delete" type="button">Удалить аккаунт и данные</button></div>';
+   '<div class="account-actions"><button class="btn" id="account-export" type="button">Скачать мои данные (JSON)</button><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button><button class="btn danger" id="account-delete" type="button">Удалить аккаунт и данные</button></div>';
  }else{
   html+='<div class="account-switch">'+
    '<button class="btn '+(accountMode==='login'?'active':'')+'" id="account-show-login" type="button">Войти</button>'+
@@ -653,6 +653,8 @@ function renderAccount(){
  root.querySelectorAll('[data-open-personal-backlog]').forEach(function(button){button.addEventListener('click',function(){loadPersonalBacklog(button.dataset.openPersonalBacklog,button.dataset.projectName||'Проект')})});
  const logout=document.getElementById('account-logout');
  if(logout)logout.addEventListener('click',logoutAccount);
+ const exportButton=document.getElementById('account-export');
+ if(exportButton)exportButton.addEventListener('click',exportAccountData);
  const remove=document.getElementById('account-delete');
  if(remove)remove.addEventListener('click',deleteAccount);
 }
@@ -714,6 +716,30 @@ async function submitAccountForm(event){
   accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
  }
 }
+async function exportAccountData(){
+ const button=document.getElementById('account-export');
+ if(button){button.disabled=true;button.textContent='Готовим файл…'}
+ try{
+  const response=await fetch(API_BASE+'/api/auth/export',{
+   method:'GET',credentials:'same-origin',cache:'no-store'
+  });
+  if(!response.ok){
+   const result=await response.json().catch(function(){return {}});
+   throw new Error(accountErrorMessage(result.error||'Не удалось экспортировать данные'));
+  }
+  const blob=await response.blob();
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;link.download='vibefeedback-account-export.json';
+  document.body.appendChild(link);link.click();link.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},2000);
+  accountNotice='Экспорт готов. JSON-файл содержит данные аккаунта, проекты и отзывы.';accountNoticeType='ok';
+  renderAccount();
+ }catch(error){
+  accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
+ }
+}
+
 async function deleteAccount(){
  const email=accountState.user&&accountState.user.email?accountState.user.email:'';
  if(!email)return;
