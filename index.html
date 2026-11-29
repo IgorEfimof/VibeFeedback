@@ -515,6 +515,10 @@ async function addFeedback(d){
   localIt.ts=result.created_at?Date.parse(result.created_at):localIt.ts;
   localIt.tags=Array.isArray(result.tags)?result.tags:localIt.tags;
   localIt.priority=result.priority||localIt.priority;
+  localIt.aiCategory=String(result.ai_category||'');
+  localIt.aiSentiment=String(result.ai_sentiment||'');
+  localIt.aiSummary=String(result.ai_summary||'');
+  localIt.classificationSource=String(result.classification_source||'rules');
   synced=true;
  }catch(error){
   console.warn('VibeFeedback server sync failed:',error);
@@ -741,7 +745,7 @@ async function loadPersonalBacklog(projectId,projectName){
   const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback?limit=500',{method:'GET',credentials:'same-origin',cache:'no-store'});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить личный бэклог');
-  state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2'}});
+  state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2',aiCategory:String(row.ai_category||''),aiSentiment:String(row.ai_sentiment||''),aiSummary:String(row.ai_summary||''),classificationSource:String(row.classification_source||'rules')}});
   personalMode=true;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Личный бэклог загружен: '+state.items.length+' отзывов');
  }catch(error){toast('Ошибка загрузки: '+error.message)}
 }
@@ -839,9 +843,10 @@ function card(it){
  const P=PRIORITY[it.priority||'p2'];
  const stars=it.rating?'<span class="stars small">'+'★'.repeat(it.rating)+'</span>':'';
  const tags=(it.tags||[]).length?'<div class="tagline">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'';
+ const ai=it.aiSummary?'<div style="font-size:11px;line-height:1.4;margin-top:7px;color:var(--muted)"><span class="chip tiny">ИИ · '+esc(it.aiCategory||'Анализ')+'</span> '+esc(it.aiSummary)+'</div>':'';
  return '<div class="kcard" draggable="true" data-id="'+it.id+'" onclick="openDetail(\''+it.id+'\')">'+
   '<div class="kcard-top"><span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
-  '<div class="txt">'+esc(cut(it.text,110))+'</div>'+tags+
+  '<div class="txt">'+esc(cut(it.text,110))+'</div>'+ai+tags+
   '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l.split(' · ')[0]+'</span></div></div>';
 }
 async function setStatus(id,st){
@@ -872,6 +877,7 @@ function openDetail(id){
   '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'+
   '<span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
   '<div class="d-text">'+esc(it.text)+'</div>'+
+  (it.aiSummary?'<div style="padding:10px 12px;margin:10px 0;border:1px solid var(--border);border-radius:10px"><div style="font-size:12px;font-weight:700;margin-bottom:4px">Анализ ИИ · '+esc(it.aiCategory||'Другое')+(it.aiSentiment?' · '+({positive:'позитивный',negative:'негативный',neutral:'нейтральный',mixed:'смешанный'}[it.aiSentiment]||''):'')+'</div><div style="font-size:13px;color:var(--muted)">'+esc(it.aiSummary)+'</div></div>':'')+
   '<div class="d-meta"><span>📅 '+fmtDate(it.ts)+'</span><span>📄 '+esc(it.page||'—')+'</span>'+(it.email?'<span>✉️ '+esc(it.email)+'</span>':'')+'</div>'+
   ((it.tags||[]).length?'<div class="tagline" style="margin-bottom:12px">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'')+
   '<div class="field"><label>Статус</label><select id="d-status">'+stOpts+'</select></div>'+
