@@ -417,6 +417,9 @@ async function handle(request, env) {
 
 
   if (url.pathname === "/api/feedback" && request.method === "POST") {
+    if (await rateLimited(request, env, "feedback", 20, 600))
+      return response({ error: "Too many feedback submissions. Please try again later." }, 429, cors);
+
     const length = Number(request.headers.get("Content-Length") || 0);
     if (length > 20000) return response({ error: "Request is too large" }, 413, cors);
 
