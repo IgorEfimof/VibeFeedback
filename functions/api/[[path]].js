@@ -1,4 +1,5 @@
 const PRODUCTION_WORKER_ORIGIN = "https://vibefeedback-api.rromanov2023.workers.dev";
+const PREVIEW_WORKER_ORIGIN = "https://vibefeedback-api-preview.rromanov2023.workers.dev";
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -24,15 +25,12 @@ export async function onRequest(context) {
     return jsonError("Not found", 404);
   }
 
-  // Preview deployments must never fall back to the production API. Configure
-  // API_ORIGIN in the Cloudflare Pages Preview environment for the preview Worker.
+  // Route branch previews to the isolated preview Worker automatically.
+  // The production hostname continues to use the production Worker.
   const isBranchPreview = incoming.hostname.endsWith(".vibefeedback.pages.dev") &&
     incoming.hostname !== "vibefeedback.pages.dev";
   const workerOrigin = context.env?.API_ORIGIN ||
-    (isBranchPreview ? "" : PRODUCTION_WORKER_ORIGIN);
-  if (!workerOrigin) {
-    return jsonError("Preview API is not configured. Set API_ORIGIN for the Pages Preview environment.", 503);
-  }
+    (isBranchPreview ? PREVIEW_WORKER_ORIGIN : PRODUCTION_WORKER_ORIGIN);
   let target;
   try { target = new URL(incoming.pathname + incoming.search, workerOrigin); }
   catch { return jsonError("API_ORIGIN is invalid.", 500); }
