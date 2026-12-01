@@ -19,6 +19,11 @@ test("PostgreSQL adapter supports D1-style reads, writes, and atomic batches", a
     const all = await db.prepare("SELECT id, value FROM " + table + " ORDER BY id").all();
     assert.equal(all.results.length, 1);
 
+    await assert.rejects(
+      db.prepare("INSERT INTO " + table + " (id, value) VALUES (?, ?)").bind("one", "duplicate").run(),
+      /UNIQUE constraint failed:/
+    );
+
     const updated = await db.prepare("UPDATE " + table + " SET hits = hits + 1 WHERE id = ?").bind("one").run();
     assert.equal(updated.meta.changes, 1);
 
