@@ -72,7 +72,7 @@ test("converts the repository's actual D1 migrations and excludes transient tabl
     new URL("../../worker/migrations/0002_saas_core.sql", import.meta.url),
     new URL("../../worker/migrations/0003_auth_rate_limits.sql", import.meta.url)
   ];
-  const schema = (await Promise.all(migrationPaths.map(file => readFile(file, "utf8")))).join("\\n");
+  const schema = (await Promise.all(migrationPaths.map(file => readFile(file, "utf8")))).join("\n");
   const sql = schema + `
     INSERT INTO users (id,email,password_hash,password_salt,password_algorithm,password_iterations,password_hash_version,created_at,updated_at)
     VALUES ('u-real-schema','schema@example.com','hash','salt','PBKDF2-SHA-256',100000,1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z');
