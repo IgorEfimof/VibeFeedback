@@ -7,7 +7,70 @@ import { Pool } from "pg";
  */
 export function postgresPlaceholders(sql) {
   let index = 0;
-  return sql.replace(/\?/g, () => "$" + (++index));
+  let output = "";
+  let state = "normal";
+  let blockDepth = 0;
+  let dollarTag = "";
+
+  for (let i = 0; i < sql.length; i++) {
+    const char = sql[i];
+    const next = sql[i + 1];
+
+    if (state === "single" || state === "double") {
+      output += char;
+      const quote = state === "single" ? "'" : '"';
+      if (char === quote && next === quote) {
+        output += next;
+        i++;
+      } else if (char === quote) {
+        state = "normal";
+      }
+      continue;
+    }
+
+    if (state === "line-comment") {
+      output += char;
+      if (char === "\n") state = "normal";
+      continue;
+    }
+
+    if (state === "block-comment") {
+      if (char === "/" && next === "*") {
+        output += "/*"; i++; blockDepth++;
+      } else if (char === "*" && next === "/") {
+        output += "*/"; i++; blockDepth--;
+        if (blockDepth === 0) state = "normal";
+      } else output += char;
+      continue;
+    }
+
+    if (state === "dollar-quote") {
+      if (sql.startsWith(dollarTag, i)) {
+        output += dollarTag;
+        i += dollarTag.length - 1;
+        state = "normal";
+      } else output += char;
+      continue;
+    }
+
+    if (char === "'") {
+      output += char; state = "single";
+    } else if (char === '"') {
+      output += char; state = "double";
+    } else if (char === "-" && next === "-") {
+      output += "--"; i++; state = "line-comment";
+    } else if (char === "/" && next === "*") {
+      output += "/*"; i++; state = "block-comment"; blockDepth = 1;
+    } else if (char === "$") {
+      const match = sql.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/);
+      if (match) {
+        dollarTag = match[0]; output += dollarTag;
+        i += dollarTag.length - 1; state = "dollar-quote";
+      } else output += char;
+    } else if (char === "?") output += "$" + (++index);
+    else output += char;
+  }
+  return output;
 }
 
 function normalizeError(error) {
