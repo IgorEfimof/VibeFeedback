@@ -65,3 +65,28 @@ test("CLI creates a bundle and never overwrites an existing output", async () =>
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("converts the repository's actual D1 migrations and excludes transient tables", async () => {
+  const migrationPaths = [
+    new URL("../../worker/migrations/0001_init.sql", import.meta.url),
+    new URL("../../worker/migrations/0002_saas_core.sql", import.meta.url),
+    new URL("../../worker/migrations/0003_auth_rate_limits.sql", import.meta.url)
+  ];
+  const schema = (await Promise.all(migrationPaths.map(file => readFile(file, "utf8")))).join("\\n");
+  const sql = schema + `
+    INSERT INTO users (id,email,password_hash,password_salt,password_algorithm,password_iterations,password_hash_version,created_at,updated_at)
+    VALUES ('u-real-schema','schema@example.com','hash','salt','PBKDF2-SHA-256',100000,1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z');
+    INSERT INTO projects (id,owner_user_id,name,public_id,created_at,updated_at)
+    VALUES ('p-real-schema','u-real-schema','Main','public-real-schema','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z');
+    INSERT INTO feedback (id,project_id,type,text,tags_json,priority,status,created_at)
+    VALUES ('f-real-schema','default','idea','Legacy row','[]','p2','new','2026-01-01T00:00:00.000Z');
+    INSERT INTO sessions (id,user_id,token_hash,created_at,expires_at)
+    VALUES ('s-transient','u-real-schema','token-hash','2026-01-01T00:00:00.000Z','2027-01-01T00:00:00.000Z');
+    INSERT INTO auth_rate_limits (bucket_hash,window_start,hits) VALUES ('bucket-hash',1760000000,2);
+  `;
+  const bundle = await buildMigrationBundleFromSql(sql);
+  assert.deepEqual(Object.keys(bundle.tables).sort(), ["feedback", "projects", "users"]);
+  assert.equal(bundle.tables.users[0].id, "u-real-schema");
+  assert.equal(bundle.tables.projects[0].owner_user_id, "u-real-schema");
+  assert.equal(bundle.tables.feedback[0].project_id, "default");
+});
