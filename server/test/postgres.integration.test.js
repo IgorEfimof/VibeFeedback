@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createPostgresDatabase, createPostgresPool } from "../postgres/adapter.js";
 import { importMigrationBundle } from "../migration/bundle.js";
+import { buildMigrationBundleFromSql } from "../migration/export-d1-sql.js";
 
 test("PostgreSQL adapter supports D1-style reads, writes, and atomic batches", async () => {
   const pool = createPostgresPool(process.env.DATABASE_URL, { max: 3 });
@@ -46,42 +48,52 @@ test("PostgreSQL adapter supports D1-style reads, writes, and atomic batches", a
   }
 });
 
-
-test("migration importer inserts parameterized rows into PostgreSQL", async () => {
+test("D1 SQL export converts to a bundle and imports exact rows into PostgreSQL", async () => {
   const pool = createPostgresPool(process.env.DATABASE_URL, { max: 3 });
   const suffix = randomUUID();
-  const userId = "migration-user-" + suffix;
-  const projectId = "migration-project-" + suffix;
-  const feedbackId = "migration-feedback-" + suffix;
-  const email = "migration-" + suffix + "@example.com";
+  const userId = "e2e-user-" + suffix;
+  const projectId = "e2e-project-" + suffix;
+  const feedbackId = "e2e-feedback-" + suffix;
+  const email = "e2e-" + suffix + "@example.com";
   const now = new Date().toISOString();
-  const bundle = {
-    format: "vibefeedback-d1-export",
-    version: 1,
-    exported_at: now,
-    source: "cloudflare-d1",
-    tables: {
-      users: [{
-        id: userId, email, password_hash: "test-hash", password_salt: "test-salt",
-        password_algorithm: "PBKDF2-SHA-256", password_iterations: 100000,
-        password_hash_version: 1, email_verified_at: null, created_at: now,
-        updated_at: now, disabled_at: null
-      }],
-      projects: [{
-        id: projectId, owner_user_id: userId, name: "Migration integration test",
-        public_id: "migration-" + suffix, created_at: now, updated_at: now, archived_at: null
-      }],
-      feedback: [{
-        id: feedbackId, project_id: "default", type: "idea", rating: null,
-        text: "Importer integration test", email: null, page: null, tags_json: "[]",
-        priority: "p2", status: "new", created_at: now
-      }]
-    }
-  };
+  const literal = value => value === null ? "NULL" : "'" + String(value).replaceAll("'", "''") + "'";
+  const insert = (table, fields, values) =>
+    "INSERT INTO " + table + " (" + fields.join(",") + ") VALUES (" + values.map(literal).join(",") + ");";
 
   try {
+    const migrationFiles = [
+      new URL("../../worker/migrations/0001_init.sql", import.meta.url),
+      new URL("../../worker/migrations/0002_saas_core.sql", import.meta.url),
+      new URL("../../worker/migrations/0003_auth_rate_limits.sql", import.meta.url)
+    ];
+    const schema = (await Promise.all(migrationFiles.map(file => readFile(file, "utf8")))).join("\n");
+    const sqlExport = schema + "\n" + [
+      insert("users",
+        ["id","email","password_hash","password_salt","password_algorithm","password_iterations","password_hash_version","email_verified_at","created_at","updated_at","disabled_at"],
+        [userId,email,"test-hash","test-salt","PBKDF2-SHA-256",100000,1,null,now,now,null]),
+      insert("projects",
+        ["id","owner_user_id","name","public_id","created_at","updated_at","archived_at"],
+        [projectId,userId,"End-to-end migration test","e2e-" + suffix,now,now,null]),
+      insert("feedback",
+        ["id","project_id","type","rating","text","email","page","tags_json","priority","status","created_at"],
+        [feedbackId,"default","idea",null,"Exact D1-to-PostgreSQL transfer",null,null,"[]","p2","new",now]),
+      insert("sessions",
+        ["id","user_id","token_hash","created_at","expires_at"],
+        ["transient-" + suffix,userId,"session-hash",now,"2027-01-01T00:00:00.000Z"]),
+      insert("auth_rate_limits",
+        ["bucket_hash","window_start","hits"],
+        ["bucket-" + suffix,1760000000,2])
+    ].join("\n");
+
+    const bundle = await buildMigrationBundleFromSql(sqlExport);
+    assert.deepEqual(Object.keys(bundle.tables).sort(), ["feedback", "projects", "users"]);
+    assert.equal(bundle.tables.users[0].id, userId);
+    assert.equal(bundle.tables.projects[0].owner_user_id, userId);
+    assert.equal(bundle.tables.feedback[0].project_id, "default");
+
     const counts = await importMigrationBundle(pool, bundle);
     assert.deepEqual(counts, { users: 1, projects: 1, feedback: 1 });
+
     const importedUser = await pool.query(
       "SELECT id, email, password_hash, password_salt, password_algorithm, password_iterations, password_hash_version, email_verified_at, created_at, updated_at, disabled_at FROM users WHERE id = $1",
       [userId]
