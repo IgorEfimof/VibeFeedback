@@ -29,8 +29,8 @@ test("does not replace question marks inside SQL string or quoted identifiers", 
 
 test("does not replace question marks inside line and block comments", () => {
   assert.equal(
-    postgresPlaceholders("SELECT ? -- ignore ?\\n/* ignore ? */ WHERE id = ?"),
-    "SELECT $1 -- ignore ?\\n/* ignore ? */ WHERE id = $2"
+    postgresPlaceholders("SELECT ? -- ignore ?\n/* ignore ? */ WHERE id = ?"),
+    "SELECT $1 -- ignore ?\n/* ignore ? */ WHERE id = $2"
   );
 });
 
