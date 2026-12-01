@@ -247,4 +247,4 @@ const deletedProject = await request(`/api/projects/${encodeURIComponent(project
 });
 assert.equal(deletedProject.status, 401, "deleted account must no longer access its project");
 
-console.log("PostgreSQL API smoke test passed: health, origin protection, registration, duplicate protection, sessions, feedback create/update, CSRF, cross-user project isolation, admin authorization, export, logout/login and account deletion.");
+console.log("PostgreSQL API smoke test passed: health, origin protection, registration, duplicate protection, sessions, feedback create/update/rate limiting, CSRF, cross-user project isolation, admin authorization, export, logout/login and account deletion.");
