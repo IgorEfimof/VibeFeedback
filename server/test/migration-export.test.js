@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { buildMigrationBundleFromSql } from "../migration/export-d1-sql.js";
+
+const execFileAsync = promisify(execFile);
+const cliPath = fileURLToPath(new URL("../migration/export-d1-sql.js", import.meta.url));
 
 const fixture = `
 PRAGMA foreign_keys=OFF;
@@ -25,11 +34,34 @@ test("converts D1 SQL export to a validated migration bundle", async () => {
 });
 
 test("rejects a SQL export missing a required table", async () => {
-  const sql = fixture.replace(/CREATE TABLE feedback \([\s\S]*?\);[\s\S]*?INSERT INTO feedback[\s\S]*?\);/, "");
+  const sql = fixture.replace(/CREATE TABLE feedback \\([\\s\\S]*?\\);[\\s\\S]*?INSERT INTO feedback[\\s\\S]*?\\);/, "");
   await assert.rejects(buildMigrationBundleFromSql(sql), /missing required table "feedback"/);
 });
 
 test("rejects empty and malformed SQL exports", async () => {
   await assert.rejects(buildMigrationBundleFromSql(" "), /empty/);
   await assert.rejects(buildMigrationBundleFromSql("CREATE TABLE broken ("), /near|incomplete|syntax/i);
+});
+
+test("CLI creates a bundle and never overwrites an existing output", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "vibefeedback-export-"));
+  const input = path.join(dir, "d1-export.sql");
+  const output = path.join(dir, "d1-export.json");
+  try {
+    await writeFile(input, fixture, "utf8");
+    const result = await execFileAsync(process.execPath, [cliPath, "--input", input, "--output", output]);
+    assert.match(result.stdout, /Validated D1 export bundle created/);
+    const firstOutput = await readFile(output, "utf8");
+    const bundle = JSON.parse(firstOutput);
+    assert.equal(bundle.tables.users.length, 1);
+    assert.equal(bundle.tables.projects.length, 1);
+    assert.equal(bundle.tables.feedback.length, 1);
+    await assert.rejects(
+      execFileAsync(process.execPath, [cliPath, "--input", input, "--output", output]),
+      error => error.code === "EEXIST"
+    );
+    assert.equal(await readFile(output, "utf8"), firstOutput);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
