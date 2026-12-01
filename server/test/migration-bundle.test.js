@@ -70,6 +70,14 @@ test("imports in one transaction, verifies row counts, and omits sessions and ra
   assert.ok(calls.some(call => call.sql.startsWith("INSERT INTO users")));
   assert.ok(calls.some(call => call.sql.startsWith("INSERT INTO projects")));
   assert.ok(calls.some(call => call.sql.startsWith("INSERT INTO feedback")));
+  const inserts = calls.filter(call => call.sql.startsWith("INSERT INTO "));
+  assert.equal(inserts.length, 3);
+  for (const call of inserts) {
+    const placeholderCount = (call.sql.match(/\$\d+/g) || []).length;
+    assert.equal(placeholderCount, call.values.length);
+    assert.ok(call.sql.includes("VALUES ($1"));
+    assert.ok(!call.sql.includes("VALUES (1,"));
+  }
   assert.equal(calls.filter(call => call.sql.startsWith("SELECT COUNT")).length, 8);
   assert.ok(calls.some(call => call.sql === "COMMIT"));
   assert.ok(!calls.some(call => call.sql.startsWith("INSERT INTO sessions")));
