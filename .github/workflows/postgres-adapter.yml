@@ -59,6 +59,7 @@ jobs:
           node --check worker/src/index.js
           node --check server/index.js
           node --check server/postgres/adapter.js
+          node --check server/test/api.smoke.mjs
 
       - name: Apply PostgreSQL schema
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/postgres/schema.sql
@@ -96,3 +97,4 @@ jobs:
             echo "Node API did not become ready."
             exit 1
           fi
+          VF_TEST_BASE_URL=http://127.0.0.1:8787 VF_TEST_ORIGIN=https://vibefeedback.pages.dev node server/test/api.smoke.mjs
