@@ -132,7 +132,7 @@ export async function importMigrationBundle(pool, bundle) {
     for (const table of ["users", "projects", "feedback"]) {
       const fields = TABLE_FIELDS[table];
       const columns = fields.join(", ");
-      const placeholders = fields.map((_, index) => `${index + 1}`).join(", ");
+      const placeholders = fields.map((_, index) => `$${index + 1}`).join(", ");
       const insert = `INSERT INTO ${table} (${columns}) VALUES (${placeholders})`;
       for (const row of bundle.tables[table]) {
         await client.query(insert, fields.map(field => row[field]));
