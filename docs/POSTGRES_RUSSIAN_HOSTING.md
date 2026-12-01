@@ -31,6 +31,9 @@ The legacy `feedback.project_id = 'default'` records remain valid and are not as
 
 ## Data migration rules
 
+A guarded JSON-bundle importer now exists at `server/migration/import-bundle.js`. It validates the documented bundle format, checks relationships and duplicate keys, locks all five target tables, refuses non-empty targets, and imports users, projects, and feedback atomically. It intentionally omits sessions and rate-limit counters. It does not yet perform the Cloudflare D1 export or convert a Wrangler SQL dump into the bundle; that source-export/conversion stage remains separate and must be reviewed and tested before any real migration.
+
+
 Before any migration:
 
 1. Export a full database backup from D1 and verify that it can be read.
