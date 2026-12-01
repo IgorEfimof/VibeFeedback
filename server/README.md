@@ -7,6 +7,7 @@ It is deliberately separate from the current Cloudflare deployment. Nothing in t
 ## What is included
 
 - `postgres/schema.sql`: PostgreSQL equivalent of the current D1 tables.
+- `migration/bundle.js` and `migration/import-bundle.js`: strict validator and guarded, transactional importer for the documented JSON export bundle.
 - `postgres/adapter.js`: small compatibility adapter for the D1 methods used by `worker/src/index.js` (`prepare`, `bind`, `first`, `all`, `run`, and transactional `batch`).
 - `index.js`: Node.js HTTP entry point that runs the existing Worker handler with the PostgreSQL adapter.
 - `test/adapter.test.js`: focused tests for SQL placeholder conversion.
@@ -27,6 +28,7 @@ From the repository root:
 cd server
 npm install
 npm run test:adapter
+npm run test:migration
 ```
 
 Create a local PostgreSQL database and user, then apply the schema from the repository root:
@@ -68,9 +70,27 @@ The smoke suite creates and deletes its own temporary test account. Use only a d
 - The API trusts `X-Forwarded-For` only when `TRUST_PROXY=true`. Keep the Node service bound to `127.0.0.1`, expose only Caddy publicly, and firewall the PostgreSQL port from the internet.
 - Do not use this as a production service until PostgreSQL integration tests, backup/restore tests, security review, and deployment checks have passed.
 
+## Controlled migration bundle import
+
+The importer accepts a versioned JSON bundle with this top-level shape: `format: vibefeedback-d1-export`, `version: 1`, `source: cloudflare-d1`, `exported_at`, and `tables.users`, `tables.projects`, `tables.feedback` arrays. Every row must contain all columns from the PostgreSQL schema. The validator checks required fields, types, duplicate IDs/emails/public IDs, user ownership references, enum values, ratings, and JSON tags before connecting to PostgreSQL.
+
+First validate a bundle without opening a database connection:
+
+```sh
+node server/migration/import-bundle.js --file ./d1-export.json --dry-run
+```
+
+Import only into a newly prepared, disposable/empty PostgreSQL database:
+
+```sh
+DATABASE_URL='postgres://...' node server/migration/import-bundle.js --file ./d1-export.json --confirm-empty-target
+```
+
+The importer locks all five tables, refuses to proceed if any target table contains rows, inserts users/projects/feedback in one transaction, and rolls back on error. It intentionally does not import sessions or rate-limit counters. Legacy feedback with `project_id = 'default'` is preserved as-is and is not assigned to a user. The JSON bundle must be created from a verified D1 export using a separately reviewed conversion step; this repository does not yet automate or execute the Cloudflare D1 export itself. Never point this command at production or a database containing data you need to keep.
+
 ## Not included yet
 
-- Automated D1-to-PostgreSQL data export/import.
+- Automated Cloudflare D1 export and conversion into the documented JSON bundle.
 - Production deployment scripts or secrets.
 - Email verification/password reset.
 - Billing, public launch, or changes to Cloudflare production.
