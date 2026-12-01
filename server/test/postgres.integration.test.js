@@ -82,11 +82,29 @@ test("migration importer inserts parameterized rows into PostgreSQL", async () =
   try {
     const counts = await importMigrationBundle(pool, bundle);
     assert.deepEqual(counts, { users: 1, projects: 1, feedback: 1 });
-    const imported = await pool.query(
-      "SELECT u.id AS user_id, p.id AS project_id, f.id AS feedback_id FROM users u JOIN projects p ON p.owner_user_id = u.id CROSS JOIN feedback f WHERE u.id = $1 AND p.id = $2 AND f.id = $3",
-      [userId, projectId, feedbackId]
+    const importedUser = await pool.query(
+      "SELECT id, email, password_hash, password_salt, password_algorithm, password_iterations, password_hash_version, email_verified_at, created_at, updated_at, disabled_at FROM users WHERE id = $1",
+      [userId]
     );
-    assert.equal(imported.rowCount, 1);
+    assert.deepEqual(importedUser.rows, bundle.tables.users);
+
+    const importedProject = await pool.query(
+      "SELECT id, owner_user_id, name, public_id, created_at, updated_at, archived_at FROM projects WHERE id = $1",
+      [projectId]
+    );
+    assert.deepEqual(importedProject.rows, bundle.tables.projects);
+
+    const importedFeedback = await pool.query(
+      "SELECT id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at FROM feedback WHERE id = $1",
+      [feedbackId]
+    );
+    assert.deepEqual(importedFeedback.rows, bundle.tables.feedback);
+    assert.equal(importedFeedback.rows[0].project_id, "default");
+
+    const transientTables = await pool.query(
+      "SELECT (SELECT COUNT(*) FROM sessions)::int AS sessions, (SELECT COUNT(*) FROM auth_rate_limits)::int AS auth_rate_limits"
+    );
+    assert.deepEqual(transientTables.rows[0], { sessions: 0, auth_rate_limits: 0 });
   } finally {
     await pool.query("DELETE FROM feedback WHERE id = $1", [feedbackId]);
     await pool.query("DELETE FROM projects WHERE id = $1", [projectId]);
