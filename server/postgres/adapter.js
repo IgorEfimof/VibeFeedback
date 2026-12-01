@@ -19,12 +19,13 @@ function normalizeError(error) {
 class BoundStatement {
   constructor(pool, sql, values = []) {
     this.pool = pool;
+    this.originalSql = sql;
     this.sql = postgresPlaceholders(sql);
     this.values = values;
   }
 
   bind(...values) {
-    return new BoundStatement(this.pool, this.originalSql ?? this.sql, values);
+    return new BoundStatement(this.pool, this.originalSql, values);
   }
 
   async first() {
@@ -58,9 +59,7 @@ class BoundStatement {
 export function createPostgresDatabase(pool) {
   return {
     prepare(sql) {
-      const statement = new BoundStatement(pool, postgresPlaceholders(sql));
-      statement.originalSql = sql;
-      return statement;
+      return new BoundStatement(pool, sql);
     },
 
     async batch(statements) {
