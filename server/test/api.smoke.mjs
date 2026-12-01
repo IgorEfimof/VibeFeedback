@@ -97,6 +97,29 @@ const feedbackBody = await json(feedback);
 assert.equal(feedbackBody.ok, true);
 assert.ok(feedbackBody.id);
 
+ 
+// The public feedback endpoint must enforce its per-IP rate limit on PostgreSQL.
+for (let i = 0; i < 19; i++) {
+  const repeated = await request("/api/feedback", {
+    method: "POST",
+    body: JSON.stringify({
+      project_public_id: publicId,
+      type: "question",
+      text: `Rate-limit smoke test submission ${i + 2}`
+    })
+  });
+  assert.equal(repeated.status, 201, "the first 20 feedback submissions should be accepted");
+}
+const rateLimitedFeedback = await request("/api/feedback", {
+  method: "POST",
+  body: JSON.stringify({
+    project_public_id: publicId,
+    type: "question",
+    text: "This 21st submission should be rate limited"
+  })
+});
+assert.equal(rateLimitedFeedback.status, 429, "feedback submission rate limit must be enforced");
+
 const projectFeedback = await request(`/api/projects/${encodeURIComponent(projectId)}/feedback`, {
   headers: { Origin: origin }
 });
