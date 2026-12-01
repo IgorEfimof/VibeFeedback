@@ -1,0 +1,98 @@
+name: Validate PostgreSQL server foundation
+
+on:
+  push:
+    branches:
+      - feature/postgres-migration-foundation
+    paths:
+      - "server/**"
+      - "worker/src/**"
+      - ".github/workflows/postgres-adapter.yml"
+  pull_request:
+    branches:
+      - main
+      - feature/legal-documents
+    paths:
+      - "server/**"
+      - "worker/src/**"
+      - ".github/workflows/postgres-adapter.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: vibefeedback
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: vibefeedback_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vibefeedback -d vibefeedback_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://vibefeedback:test-password@127.0.0.1:5432/vibefeedback_test
+      ALLOWED_ORIGINS: https://vibefeedback.pages.dev
+      HOST: 127.0.0.1
+      PORT: 8787
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install server dependencies
+        run: npm install --prefix server
+
+      - name: Validate JavaScript syntax
+        run: |
+          node --check worker/src/index.js
+          node --check server/index.js
+          node --check server/postgres/adapter.js
+
+      - name: Apply PostgreSQL schema
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/postgres/schema.sql
+
+      - name: Run adapter unit tests
+        working-directory: server
+        run: npm run test:adapter
+
+      - name: Run PostgreSQL integration tests
+        working-directory: server
+        run: npm run test:postgres
+
+      - name: Verify API starts against PostgreSQL
+        run: |
+          TRUST_PROXY=false node server/index.js > /tmp/vibefeedback-node.log 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8787/api/health >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat /tmp/vibefeedback-node.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/vibefeedback-node.log
+            echo "Node API did not become ready."
+            exit 1
+          fi
