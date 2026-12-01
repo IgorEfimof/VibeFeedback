@@ -7,6 +7,7 @@ It is deliberately separate from the current Cloudflare deployment. Nothing in t
 ## What is included
 
 - `postgres/schema.sql`: PostgreSQL equivalent of the current D1 tables.
+- `migration/export-d1-sql.js`: converts an official Wrangler D1 SQL export into the validated JSON migration bundle locally.
 - `migration/bundle.js` and `migration/import-bundle.js`: strict validator and guarded, transactional importer for the documented JSON export bundle.
 - `postgres/adapter.js`: small compatibility adapter for the D1 methods used by `worker/src/index.js` (`prepare`, `bind`, `first`, `all`, `run`, and transactional `batch`).
 - `index.js`: Node.js HTTP entry point that runs the existing Worker handler with the PostgreSQL adapter.
@@ -70,6 +71,22 @@ The smoke suite creates and deletes its own temporary test account. Use only a d
 - The API trusts `X-Forwarded-For` only when `TRUST_PROXY=true`. Keep the Node service bound to `127.0.0.1`, expose only Caddy publicly, and firewall the PostgreSQL port from the internet.
 - Do not use this as a production service until PostgreSQL integration tests, backup/restore tests, security review, and deployment checks have passed.
 
+## Create a migration bundle from a D1 export
+
+First, using an authenticated Wrangler installation and the correct database name, create a SQL export:
+
+```sh
+npx wrangler d1 export vibefeedback-db --remote --output=./d1-export.sql
+```
+
+Then, from the repository root, convert it locally:
+
+```sh
+node server/migration/export-d1-sql.js --input ./d1-export.sql --output ./d1-export.json
+```
+
+The converter reads only the SQL file, extracts the `users`, `projects`, and `feedback` tables, validates the resulting bundle, and refuses to overwrite an existing output file. It does not contact Cloudflare or PostgreSQL. Keep both export files private: they contain account data and password hashes. Run an export only during a planned maintenance window because Cloudflare documents that an active D1 export blocks other database requests.
+
 ## Controlled migration bundle import
 
 The importer accepts a versioned JSON bundle with this top-level shape: `format: vibefeedback-d1-export`, `version: 1`, `source: cloudflare-d1`, `exported_at`, and `tables.users`, `tables.projects`, `tables.feedback` arrays. Every row must contain all columns from the PostgreSQL schema. The validator checks required fields, types, duplicate IDs/emails/public IDs, user ownership references, enum values, ratings, and JSON tags before connecting to PostgreSQL.
@@ -90,7 +107,7 @@ The importer locks all five tables, refuses to proceed if any target table conta
 
 ## Not included yet
 
-- Automated Cloudflare D1 export and conversion into the documented JSON bundle.
+- Automated authenticated invocation of Wrangler and live D1 export; export remains a deliberate operator-run command.
 - Production deployment scripts or secrets.
 - Email verification/password reset.
 - Billing, public launch, or changes to Cloudflare production.
