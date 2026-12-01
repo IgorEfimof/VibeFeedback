@@ -39,6 +39,13 @@ async function json(response) {
   return response.json();
 }
 
+const rejectedOrigin = await request("/api/auth/register", {
+  method: "POST",
+  headers: { Origin: "https://evil.example" },
+  body: JSON.stringify({ email: `origin-${randomUUID()}@example.test`, password })
+});
+assert.equal(rejectedOrigin.status, 403, "authentication must reject untrusted browser origins");
+
 const health = await request("/api/health", { headers: { Origin: origin } });
 assert.equal(health.status, 200, "health endpoint should respond");
 assert.equal((await json(health)).ok, true);
@@ -97,6 +104,75 @@ assert.equal(projectFeedback.status, 200);
 const projectFeedbackBody = await json(projectFeedback);
 assert.ok(projectFeedbackBody.items.some(item => item.id === feedbackBody.id));
 
+// Project feedback updates must require CSRF and persist normalized metadata.
+const updatePayload = {
+  id: feedbackBody.id,
+  status: "progress",
+  priority: "p1",
+  tags: ["  Проверено  ", "PostgreSQL"]
+};
+const updateWithoutCsrf = await request(`/api/projects/${encodeURIComponent(projectId)}/feedback`, {
+  method: "PATCH",
+  body: JSON.stringify(updatePayload)
+});
+assert.equal(updateWithoutCsrf.status, 403, "project feedback updates must require CSRF");
+
+const updateFeedback = await request(`/api/projects/${encodeURIComponent(projectId)}/feedback`, {
+  method: "PATCH",
+  headers: { Origin: origin, "X-CSRF-Token": csrf },
+  body: JSON.stringify(updatePayload)
+});
+assert.equal(updateFeedback.status, 200, "owner should be able to update project feedback");
+const updateBody = await json(updateFeedback);
+assert.deepEqual(updateBody.tags, ["Проверено", "PostgreSQL"]);
+assert.equal(updateBody.status, "progress");
+assert.equal(updateBody.priority, "p1");
+
+const updatedProjectFeedback = await request(`/api/projects/${encodeURIComponent(projectId)}/feedback`, {
+  headers: { Origin: origin }
+});
+const updatedItems = (await json(updatedProjectFeedback)).items;
+const updatedItem = updatedItems.find(item => item.id === feedbackBody.id);
+assert.equal(updatedItem.status, "progress");
+assert.equal(updatedItem.priority, "p1");
+assert.deepEqual(updatedItem.tags, ["Проверено", "PostgreSQL"]);
+
+// A second account must not be able to read or modify the first account's project.
+const firstAccountCookie = cookie;
+const firstAccountCsrf = csrf;
+cookie = "";
+csrf = "";
+const secondEmail = `isolation-${randomUUID()}@example.test`;
+const secondRegistration = await request("/api/auth/register", {
+  method: "POST",
+  body: JSON.stringify({ email: secondEmail, password })
+});
+assert.equal(secondRegistration.status, 201);
+const secondBody = await json(secondRegistration);
+const secondCsrf = secondBody.csrf_token;
+const crossUserRead = await request(`/api/projects/${encodeURIComponent(projectId)}/feedback`, {
+  headers: { Origin: origin }
+});
+assert.equal(crossUserRead.status, 404, "another account must not read a project it does not own");
+const crossUserUpdate = await request(`/api/projects/${encodeURIComponent(projectId)}/feedback`, {
+  method: "PATCH",
+  headers: { Origin: origin, "X-CSRF-Token": secondCsrf },
+  body: JSON.stringify(updatePayload)
+});
+assert.equal(crossUserUpdate.status, 404, "another account must not update feedback in a project it does not own");
+const secondDeletion = await request("/api/auth/account", {
+  method: "DELETE",
+  headers: { Origin: origin, "X-CSRF-Token": secondCsrf },
+  body: JSON.stringify({ confirmation_email: secondEmail })
+});
+assert.equal(secondDeletion.status, 200, "second test account should be cleanly deleted");
+cookie = firstAccountCookie;
+csrf = firstAccountCsrf;
+
+// Administrative feedback endpoints must not be accessible without the admin key.
+const adminWithoutKey = await request("/api/feedback", { headers: { Origin: origin } });
+assert.equal(adminWithoutKey.status, 401, "admin feedback endpoint must require an API key");
+
 const exportResponse = await request("/api/auth/export", { headers: { Origin: origin } });
 assert.equal(exportResponse.status, 200);
 const exportBody = await json(exportResponse);
@@ -148,4 +224,4 @@ const deletedProject = await request(`/api/projects/${encodeURIComponent(project
 });
 assert.equal(deletedProject.status, 401, "deleted account must no longer access its project");
 
-console.log("PostgreSQL API smoke test passed: health, registration, duplicate protection, session, feedback, export, logout/login, CSRF and account deletion.");
+console.log("PostgreSQL API smoke test passed: health, origin protection, registration, duplicate protection, sessions, feedback create/update, CSRF, cross-user project isolation, admin authorization, export, logout/login and account deletion.");
