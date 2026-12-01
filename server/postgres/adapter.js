@@ -11,8 +11,11 @@ export function postgresPlaceholders(sql) {
 }
 
 function normalizeError(error) {
-  // Keep the PostgreSQL error code (notably 23505 for unique violations)
-  // so API handlers can distinguish duplicate registrations.
+  // The existing Worker recognizes SQLite's "UNIQUE" wording. Preserve the
+  // PostgreSQL code while normalizing the message for that existing handler.
+  if (error?.code === "23505" && !/UNIQUE/i.test(String(error.message || ""))) {
+    error.message = "UNIQUE constraint failed: " + String(error.constraint || "database constraint");
+  }
   return error;
 }
 
