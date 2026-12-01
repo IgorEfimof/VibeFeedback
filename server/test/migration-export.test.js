@@ -34,7 +34,7 @@ test("converts D1 SQL export to a validated migration bundle", async () => {
 });
 
 test("rejects a SQL export missing a required table", async () => {
-  const sql = fixture.replace(/CREATE TABLE feedback \\([\\s\\S]*?\\);[\\s\\S]*?INSERT INTO feedback[\\s\\S]*?\\);/, "");
+  const sql = fixture.replace(/CREATE TABLE feedback \([\s\S]*?\);[\s\S]*?INSERT INTO feedback[\s\S]*?\);/, "");
   await assert.rejects(buildMigrationBundleFromSql(sql), /missing required table "feedback"/);
 });
 
