@@ -13,7 +13,9 @@ export function postgresPlaceholders(sql) {
 function normalizeError(error) {
   // The existing Worker recognizes SQLite's "UNIQUE" wording. Preserve the
   // PostgreSQL code while normalizing the message for that existing handler.
-  if (error?.code === "23505" && !/UNIQUE/i.test(String(error.message || ""))) {
+  if (error?.code === "23505") {
+    // PostgreSQL's native message contains lowercase "unique", while the
+    // existing Worker checks SQLite's uppercase "UNIQUE" token.
     error.message = "UNIQUE constraint failed: " + String(error.constraint || "database constraint");
   }
   return error;
