@@ -1,5 +1,4 @@
 import http from "node:http";
-import { pathToFileURL } from "node:url";
 import worker from "../worker/src/index.js";
 import { createPostgresDatabase, createPostgresPool } from "./postgres/adapter.js";
 
@@ -105,6 +104,3 @@ async function shutdown(signal) {
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // The server starts on import by design; this guard documents the entry point.
-}
