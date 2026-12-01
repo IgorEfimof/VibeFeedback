@@ -55,7 +55,7 @@ test("imports in one transaction, verifies row counts, and omits sessions and ra
   const client = {
     async query(sql, values) {
       calls.push({ sql, values });
-      const count = sql.match(/^SELECT COUNT\\(\\*\\)::bigint AS count FROM ([a-z_]+)$/);
+      const count = sql.match(/^SELECT COUNT\(\*\)::bigint AS count FROM ([a-z_]+)$/);
       if (count) return { rows: [{ count: String(rows[count[1]]) }] };
       const insert = sql.match(/^INSERT INTO ([a-z_]+) /);
       if (insert) rows[insert[1]] += 1;
@@ -83,7 +83,7 @@ test("rolls back when post-import row-count verification fails", async () => {
   const client = {
     async query(sql) {
       calls.push(sql);
-      const count = sql.match(/^SELECT COUNT\\(\\*\\)::bigint AS count FROM ([a-z_]+)$/);
+      const count = sql.match(/^SELECT COUNT\(\*\)::bigint AS count FROM ([a-z_]+)$/);
       if (count) {
         const table = count[1];
         if (table === "feedback" && rows.feedback > 0) feedbackVerification = true;
