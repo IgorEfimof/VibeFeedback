@@ -58,7 +58,7 @@ test("CLI creates a bundle and never overwrites an existing output", async () =>
     assert.equal(bundle.tables.feedback.length, 1);
     await assert.rejects(
       execFileAsync(process.execPath, [cliPath, "--input", input, "--output", output]),
-      error => error.code === "EEXIST"
+      error => error.code === 1 && error.stderr.includes("EEXIST: file already exists")
     );
     assert.equal(await readFile(output, "utf8"), firstOutput);
   } finally {
