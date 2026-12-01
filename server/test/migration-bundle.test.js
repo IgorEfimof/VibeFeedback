@@ -49,12 +49,16 @@ test("rejects duplicate IDs and invalid tags JSON", () => {
   assert.throws(() => validateMigrationBundle(invalidTags), /tags_json/);
 });
 
-test("imports in one transaction and omits sessions and rate limits", async () => {
+test("imports in one transaction, verifies row counts, and omits sessions and rate limits", async () => {
   const calls = [];
+  const rows = { users: 0, projects: 0, feedback: 0, sessions: 0, auth_rate_limits: 0 };
   const client = {
     async query(sql, values) {
       calls.push({ sql, values });
-      if (sql.startsWith("SELECT COUNT")) return { rows: [{ count: "0" }] };
+      const count = sql.match(/^SELECT COUNT\\(\\*\\)::bigint AS count FROM ([a-z_]+)$/);
+      if (count) return { rows: [{ count: String(rows[count[1]]) }] };
+      const insert = sql.match(/^INSERT INTO ([a-z_]+) /);
+      if (insert) rows[insert[1]] += 1;
       return { rows: [] };
     },
     release() { calls.push({ sql: "RELEASE" }); }
@@ -66,9 +70,36 @@ test("imports in one transaction and omits sessions and rate limits", async () =
   assert.ok(calls.some(call => call.sql.startsWith("INSERT INTO users")));
   assert.ok(calls.some(call => call.sql.startsWith("INSERT INTO projects")));
   assert.ok(calls.some(call => call.sql.startsWith("INSERT INTO feedback")));
+  assert.equal(calls.filter(call => call.sql.startsWith("SELECT COUNT")).length, 8);
   assert.ok(calls.some(call => call.sql === "COMMIT"));
   assert.ok(!calls.some(call => call.sql.startsWith("INSERT INTO sessions")));
   assert.ok(!calls.some(call => call.sql.startsWith("INSERT INTO auth_rate_limits")));
+});
+
+test("rolls back when post-import row-count verification fails", async () => {
+  const calls = [];
+  const rows = { users: 0, projects: 0, feedback: 0, sessions: 0, auth_rate_limits: 0 };
+  let feedbackVerification = false;
+  const client = {
+    async query(sql) {
+      calls.push(sql);
+      const count = sql.match(/^SELECT COUNT\\(\\*\\)::bigint AS count FROM ([a-z_]+)$/);
+      if (count) {
+        const table = count[1];
+        if (table === "feedback" && rows.feedback > 0) feedbackVerification = true;
+        const actual = table === "feedback" && feedbackVerification ? rows.feedback - 1 : rows[table];
+        return { rows: [{ count: String(actual) }] };
+      }
+      const insert = sql.match(/^INSERT INTO ([a-z_]+) /);
+      if (insert) rows[insert[1]] += 1;
+      return { rows: [] };
+    },
+    release() {}
+  };
+  const pool = { async connect() { return client; } };
+  await assert.rejects(importMigrationBundle(pool, validBundle()), /Import verification failed for "feedback"/);
+  assert.ok(calls.includes("ROLLBACK"));
+  assert.ok(!calls.includes("COMMIT"));
 });
 
 test("refuses a non-empty target and rolls back", async () => {
