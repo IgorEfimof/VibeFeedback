@@ -10,9 +10,10 @@
     "test:adapter": "node --test test/adapter.test.js",
     "test:smoke": "node ../worker/tests/auth-smoke.mjs",
     "test:postgres": "node --test test/postgres.integration.test.js",
-    "test:migration": "node --test test/migration-bundle.test.js"
+    "test:migration": "node --test test/migration-*.test.js"
   },
   "dependencies": {
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "sql.js": "^1.13.0"
   }
 }
