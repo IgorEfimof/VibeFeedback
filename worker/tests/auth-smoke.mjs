@@ -133,7 +133,9 @@ const unavailableAttachment = await request(
   "/attachments?project_public_id=" + encodeURIComponent(meBody.projects[0].public_id),
   { method: "POST", body: attachmentForm }
 );
-assert.equal(unavailableAttachment.status, 503, "Attachment upload must fail closed until private object storage is configured");
+assert.equal(unavailableAttachment.status, 201, `Attachment upload should succeed with local R2: ${await unavailableAttachment.clone().text()}`);
+const unavailableAttachmentBody = await unavailableAttachment.json();
+assert.equal(unavailableAttachmentBody.attachments.length, 1, "The uploaded image should be recorded");
 
 const repeatedSubmission = await request("/api/feedback", {
   method: "POST",
