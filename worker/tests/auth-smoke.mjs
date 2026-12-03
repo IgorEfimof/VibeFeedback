@@ -108,10 +108,40 @@ const signedIn = await request("/api/auth/me", {
 });
 assert.equal((await signedIn.json()).authenticated, true, "New login session should authenticate");
 
-for (let index = 0; index < 20; index += 1) {
+const firstIdempotencyKey = randomUUID();
+const firstPayload = {
+  project_public_id: meBody.projects[0].public_id,
+  type: "idea",
+  rating: 4,
+  text: "Smoke-test feedback submission number 2"
+};
+const firstSubmission = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": firstIdempotencyKey },
+  body: JSON.stringify(firstPayload)
+});
+assert.equal(firstSubmission.status, 201);
+const firstSubmissionBody = await firstSubmission.json();
+
+const repeatedSubmission = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": firstIdempotencyKey },
+  body: JSON.stringify(firstPayload)
+});
+assert.equal(repeatedSubmission.status, 201, "A retry with the same key should return the original success");
+assert.equal((await repeatedSubmission.json()).id, firstSubmissionBody.id, "A retry must return the original feedback ID");
+
+const conflictingRetry = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": firstIdempotencyKey },
+  body: JSON.stringify({ ...firstPayload, text: "Different payload using the same key" })
+});
+assert.equal(conflictingRetry.status, 409, "Reusing a key with a different payload must be rejected");
+
+for (let index = 1; index < 20; index += 1) {
   const accepted = await request("/api/feedback", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
     body: JSON.stringify({
       project_public_id: meBody.projects[0].public_id,
       type: "idea",
@@ -123,7 +153,7 @@ for (let index = 0; index < 20; index += 1) {
 }
 const rateLimitedFeedback = await request("/api/feedback", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
   body: JSON.stringify({
     project_public_id: meBody.projects[0].public_id,
     type: "idea",

@@ -522,8 +522,16 @@ async function addFeedback(d){
  let synced=false;
  try{
   const projectPublicId=URL_PROJECT_PUBLIC_ID||(accountState.user&&accountState.projects[0]?accountState.projects[0].public_id:'');
-   const payload={type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—'};if(projectPublicId)payload.project_public_id=projectPublicId;
-   const response=await fetch(API_BASE+'/api/feedback',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const payload={type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—'};if(projectPublicId)payload.project_public_id=projectPublicId;
+  const payloadSignature=JSON.stringify(payload);
+  let pendingKeys={};
+  try{pendingKeys=JSON.parse(localStorage.getItem('vf_pending_feedback_keys')||'{}')||{}}catch(error){}
+  const idempotencyKey=pendingKeys[payloadSignature]||uid();
+  pendingKeys[payloadSignature]=idempotencyKey;
+  const pendingEntries=Object.entries(pendingKeys).slice(-20);
+  try{localStorage.setItem('vf_pending_feedback_keys',JSON.stringify(Object.fromEntries(pendingEntries)))}catch(error){}
+  localIt.idempotencyKey=idempotencyKey;
+  const response=await fetch(API_BASE+'/api/feedback',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify(payload)});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Server error');
   localIt.id=result.id||localIt.id;
@@ -531,12 +539,17 @@ async function addFeedback(d){
   localIt.tags=Array.isArray(result.tags)?result.tags:localIt.tags;
   localIt.priority=result.priority||localIt.priority;
   synced=true;
+  delete pendingKeys[payloadSignature];
+  try{localStorage.setItem('vf_pending_feedback_keys',JSON.stringify(pendingKeys))}catch(error){}
  }catch(error){
   console.warn('VibeFeedback server sync failed:',error);
  }
- state.items.push(localIt);save();renderAll();
- toast(synced?'Спасибо! Отзыв сохранён на сервере и добавлен в бэклог ✅':'Отзыв сохранён только в этом браузере: сервер временно недоступен.');
  localIt.synced=synced;
+ const previousLocal=localIt.idempotencyKey&&state.items.find(function(item){return item.idempotencyKey===localIt.idempotencyKey});
+ if(previousLocal)Object.assign(previousLocal,localIt);
+ else state.items.push(localIt);
+ save();renderAll();
+ toast(synced?'Спасибо! Отзыв сохранён на сервере и добавлен в бэклог ✅':'Отзыв сохранён только в этом браузере: сервер временно недоступен.');
  return localIt;
 }
 
