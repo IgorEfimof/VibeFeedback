@@ -52,6 +52,10 @@ jobs:
           PY
           node --check /tmp/vibefeedback-app.js
 
+      - name: Test image attachment signature validation
+        working-directory: worker
+        run: node tests/attachment-validation.mjs
+
       - name: Smoke-test authentication API against local D1
         working-directory: worker
         run: |
