@@ -112,6 +112,8 @@ try {
   assert.equal(ownABody.items.length, 1);
   assert.equal(ownABody.items[0].id, feedbackA.id);
   assert.equal(ownABody.items[0].text, "Private feedback belonging only to tenant A");
+  assert.equal(ownABody.items[0].attachments.length, 1, "The owner feedback should include attachment metadata");
+  assert.equal(ownABody.items[0].attachments[0].id, attachmentId);
 
   const ownB = await getProjectFeedback(tenantB, tenantB.project.id);
   assert.equal(ownB.status, 200, "Tenant B should read its own project feedback");
@@ -122,7 +124,7 @@ try {
 
   // Attachment downloads must enforce project ownership before touching object storage.
   const attachmentPath =
-    `/api/projects/${encodeURIComponent(tenantA.project.id)}/feedback/${encodeURIComponent(feedbackA.id)}/attachments/${randomUUID()}`;
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/feedback/${encodeURIComponent(feedbackA.id)}/attachments/${encodeURIComponent(attachmentId)}`;
   const anonymousAttachmentRead = await request(attachmentPath);
   assert.equal(anonymousAttachmentRead.status, 401, "Anonymous users must not read private feedback attachments");
 
@@ -131,10 +133,14 @@ try {
   });
   assert.equal(crossTenantAttachmentRead.status, 404, "Another tenant must not read this project's attachments");
 
-  const ownerAttachmentReadWithoutStorage = await request(attachmentPath, {
+  const ownerAttachmentRead = await request(attachmentPath, {
     headers: { Cookie: tenantA.auth.cookie }
   });
-  assert.equal(ownerAttachmentReadWithoutStorage.status, 503, "The owner reaches the storage check, which must fail closed until R2 is configured");
+  assert.equal(ownerAttachmentRead.status, 200, "The owner should be able to download the stored attachment");
+  assert.equal(ownerAttachmentRead.headers.get("cache-control"), "private, no-store");
+  assert.equal(ownerAttachmentRead.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(ownerAttachmentRead.headers.get("content-type"), "image/png");
+  assert.deepEqual(new Uint8Array(await ownerAttachmentRead.arrayBuffer()), pngBytes, "Downloaded bytes must match the uploaded image");
 
   const crossRead = await getProjectFeedback(tenantA, tenantB.project.id);
   assert.equal(crossRead.status, 404, "Tenant A must not read tenant B's project");
@@ -200,6 +206,11 @@ try {
   assert.equal(ownDelete.status, 200, `Tenant A should delete its own feedback: ${await ownDelete.clone().text()}`);
   const ownDeleteBody = await ownDelete.json();
   assert.equal(ownDeleteBody.deleted, true);
+
+  const deletedAttachmentRead = await request(attachmentPath, {
+    headers: { Cookie: tenantA.auth.cookie }
+  });
+  assert.equal(deletedAttachmentRead.status, 404, "Deleting feedback must also remove access to its attachment");
 
   const afterDelete = await getProjectFeedback(tenantA, tenantA.project.id);
   assert.equal(afterDelete.status, 200);

@@ -181,7 +181,7 @@ const accountExport = await request("/api/auth/export", {
   headers: { Cookie: loginAuth.cookie }
 });
 assert.equal(accountExport.status, 200, "Authenticated account export should succeed");
-assert.match(accountExport.headers.get("content-disposition") || "", /attachment.*vibefeedback-account-export\\.json/i);
+assert.match(accountExport.headers.get("content-disposition") || "", /attachment.*vibefeedback-account-export\.json/i);
 assert.equal(accountExport.headers.get("cache-control"), "no-store");
 const exportBody = await accountExport.json();
 assert.equal(exportBody.format, "vibefeedback-account-export");
