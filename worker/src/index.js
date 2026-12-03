@@ -335,6 +335,23 @@ async function listProjectFeedback(request, env, cors, projectId) {
   return response({ ok: true, project: access.project, items }, 200, cors);
 }
 
+async function deleteProjectFeedback(request, env, cors, projectId) {
+  const access = await requireOwnedProject(request, env, projectId, cors);
+  if (access.error) return access.error;
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const id = typeof parsed.value.id === "string" ? parsed.value.id.trim() : "";
+  if (!id || id.length > 100) return response({ error: "Invalid feedback id" }, 400, cors);
+  const result = await env.DB.prepare(
+    "DELETE FROM feedback WHERE id = ? AND project_id = ?"
+  ).bind(id, access.project.id).run();
+  if (!result.meta || result.meta.changes < 1)
+    return response({ error: "Feedback not found in this project" }, 404, cors);
+  return response({ ok: true, id, deleted: true }, 200, cors);
+}
+
 async function updateProjectFeedback(request, env, cors, projectId) {
   const access = await requireOwnedProject(request, env, projectId, cors);
   if (access.error) return access.error;
@@ -484,6 +501,8 @@ async function handle(request, env) {
     return listProjectFeedback(request, env, cors, decodeURIComponent(projectFeedbackMatch[1]));
   if (projectFeedbackMatch && request.method === "PATCH")
     return updateProjectFeedback(request, env, cors, decodeURIComponent(projectFeedbackMatch[1]));
+  if (projectFeedbackMatch && request.method === "DELETE")
+    return deleteProjectFeedback(request, env, cors, decodeURIComponent(projectFeedbackMatch[1]));
 
 
   if (url.pathname === "/api/feedback" && request.method === "POST") {
