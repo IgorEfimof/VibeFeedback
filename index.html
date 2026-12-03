@@ -980,6 +980,10 @@ async function setStatus(id,st){
  it.status=st;save();renderAll();
  toast('Карточка → «'+STATUS[st].l+'»');
 }
+function updatePriorityHelp(value){
+ const help=document.getElementById('d-priority-help');
+ if(help)help.textContent=PRIORITY_HELP[value]||'';
+}
 function openDetail(id){
  const it=state.items.find(function(x){return x.id===id});
  if(!it)return;
@@ -994,13 +998,10 @@ function openDetail(id){
   '<div class="d-meta"><span>📅 '+fmtDate(it.ts)+'</span><span>📄 '+esc(it.page||'—')+'</span>'+(it.email?'<span>✉️ '+esc(it.email)+'</span>':'')+'</div>'+
   ((it.tags||[]).length?'<div class="tagline" style="margin-bottom:12px">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'')+
   '<div class="field"><label>Статус</label><select id="d-status">'+stOpts+'</select></div>'+
-  '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select><p class="tiny-note" id="d-priority-help" style="margin-top:6px">'+esc(PRIORITY_HELP[it.priority||'p2'])+'</p></div>'+
+  '<div class="field"><label>Приоритет</label><select id="d-priority" onchange="updatePriorityHelp(this.value)">'+prOpts+'</select><p class="tiny-note" id="d-priority-help" style="margin-top:6px">'+esc(PRIORITY_HELP[it.priority||'p2'])+'</p></div>'+
   '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
   '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
   (!serverMode?'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>':'')+'</div>';
- const prioritySelect=document.getElementById('d-priority');
- const priorityHelp=document.getElementById('d-priority-help');
- if(prioritySelect&&priorityHelp)prioritySelect.addEventListener('change',function(){priorityHelp.textContent=PRIORITY_HELP[prioritySelect.value]||''});
  openOverlay('detail-overlay');
 }
 async function saveDetail(id){
