@@ -38,7 +38,7 @@ async function createAccount(label) {
   });
   assert.equal(response.status, 201, `Registration for ${label} should succeed: ${await response.clone().text()}`);
   const body = await response.json();
-  return { email, password, project: body.project, auth: authCookies(response) };
+  return { email, password, user: body.user, project: body.project, auth: authCookies(response) };
 }
 
 async function submitFeedback(account, text, ip) {
@@ -93,12 +93,64 @@ try {
     "198.51.100.22"
   );
 
+  const membersA = await request(`/api/projects/${encodeURIComponent(tenantA.project.id)}/members`, {
+    headers: { Cookie: tenantA.auth.cookie }
+  });
+  assert.equal(membersA.status, 200, "Project owner should be listed as an active member");
+  const membersABody = await membersA.json();
+  assert.equal(membersABody.members.length, 1);
+  assert.equal(membersABody.members[0].user_id, tenantA.user.id);
+  assert.equal(membersABody.members[0].email, tenantA.email);
+  assert.equal(membersABody.members[0].role, "owner");
+
+  const assignOwn = await request(
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/feedback`,
+    {
+      method: "PATCH",
+      headers: {
+        Cookie: tenantA.auth.cookie,
+        "X-CSRF-Token": tenantA.auth.csrf,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        id: feedbackA.id,
+        status: "new",
+        priority: "p2",
+        tags: [],
+        assignee_user_id: tenantA.user.id
+      })
+    }
+  );
+  assert.equal(assignOwn.status, 200, `Project owner should be assignable: ${await assignOwn.clone().text()}`);
+
+  const assignForeign = await request(
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/feedback`,
+    {
+      method: "PATCH",
+      headers: {
+        Cookie: tenantA.auth.cookie,
+        "X-CSRF-Token": tenantA.auth.csrf,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        id: feedbackA.id,
+        status: "new",
+        priority: "p2",
+        tags: [],
+        assignee_user_id: tenantB.user.id
+      })
+    }
+  );
+  assert.equal(assignForeign.status, 400, "A user outside the project must not be assignable");
+
   const ownA = await getProjectFeedback(tenantA, tenantA.project.id);
   assert.equal(ownA.status, 200, "Tenant A should read its own project feedback");
   const ownABody = await ownA.json();
   assert.equal(ownABody.items.length, 1);
   assert.equal(ownABody.items[0].id, feedbackA.id);
   assert.equal(ownABody.items[0].text, "Private feedback belonging only to tenant A");
+  assert.equal(ownABody.items[0].assignee_user_id, tenantA.user.id);
+  assert.equal(ownABody.items[0].assignee_email, tenantA.email);
 
   const ownB = await getProjectFeedback(tenantB, tenantB.project.id);
   assert.equal(ownB.status, 200, "Tenant B should read its own project feedback");
