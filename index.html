@@ -14,6 +14,8 @@ html[data-theme="light"] .site-head{background:rgba(244,246,251,.92)}
 html[data-theme="light"] .rec-txt .t,html[data-theme="light"] .kcard .txt,html[data-theme="light"] .steps,html[data-theme="light"] .d-text{color:#334155}
 html[data-theme="light"] .empty-col{color:#64748b}
 html[data-theme="light"] .success{border-color:#a7f3d0;background:#ecfdf5;color:#065f46}
+html[data-theme="light"] .account-alert.error{border-color:#fecaca;color:#991b1b}
+html[data-theme="light"] .account-alert.ok{border-color:#a7f3d0;color:#065f46}
 html[data-theme="light"] #toast{background:#ffffff;color:#202938}
 .theme-toggle{flex:none;display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer;white-space:nowrap}
 .theme-toggle:hover{border-color:var(--acc)}
@@ -1123,8 +1125,8 @@ function toast(m){
 
 /* ===== Статические обработчики ===== */
 let themeMode='dark';
-function applyTheme(){
- try{themeMode=localStorage.getItem('vf_theme')||'dark'}catch(e){themeMode='dark'}
+function applyTheme(readStorage){
+ if(readStorage!==false){try{themeMode=localStorage.getItem('vf_theme')||'dark'}catch(e){themeMode='dark'}}
  if(!['dark','light','system'].includes(themeMode))themeMode='dark';
  const resolved=themeMode==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):themeMode;
  document.documentElement.dataset.theme=resolved;
@@ -1142,7 +1144,7 @@ function applyTheme(){
 function cycleTheme(){
  themeMode=themeMode==='dark'?'light':themeMode==='light'?'system':'dark';
  try{localStorage.setItem('vf_theme',themeMode)}catch(e){}
- applyTheme();
+ applyTheme(false);
 }
 function bindStatic(){
  const themeButton=document.getElementById('theme-toggle');
