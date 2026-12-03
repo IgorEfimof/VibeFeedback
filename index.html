@@ -544,12 +544,12 @@ async function addFeedback(d){
  }catch(error){
   console.warn('VibeFeedback server sync failed:',error);
  }
+ localIt.synced=synced;
  const previousLocal=localIt.idempotencyKey&&state.items.find(function(item){return item.idempotencyKey===localIt.idempotencyKey});
  if(previousLocal)Object.assign(previousLocal,localIt);
  else state.items.push(localIt);
  save();renderAll();
  toast(synced?'Спасибо! Отзыв сохранён на сервере и добавлен в бэклог ✅':'Отзыв сохранён только в этом браузере: сервер временно недоступен.');
- localIt.synced=synced;
  return localIt;
 }
 
