@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="VibeFeedback — сервис для сбора отзывов, идей и замечаний клиентов и управления ими в одном бэклоге.">
+<title>VibeFeedback — обратная связь для развития продукта</title>
+<style>
+:root{color-scheme:light;--bg:#f7f8fc;--surface:#fff;--ink:#172033;--muted:#5e687b;--line:#e1e6f0;--accent:#5558dc;--accent2:#8b5cf6;--soft:#eef0ff;--good:#147a52}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:inherit}
+.wrap{width:min(1080px,calc(100% - 36px));margin:auto}
+header{background:rgba(255,255,255,.92);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;backdrop-filter:blur(12px)}
+nav{min-height:68px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{font-weight:850;font-size:1.15rem;text-decoration:none;letter-spacing:-.03em}
+.brand span{display:inline-grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-radius:10px;width:32px;height:32px;margin-right:8px}
+.navlinks{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.navlinks a{text-decoration:none;color:var(--muted);font-size:.92rem}
+.navlinks a:hover{color:var(--accent)}
+.btn{display:inline-flex;justify-content:center;align-items:center;text-decoration:none;font-weight:700;border-radius:12px;padding:12px 18px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.btn.primary{background:linear-gradient(120deg,var(--accent),var(--accent2));color:#fff;border:0}
+.hero{padding:86px 0 72px;background:radial-gradient(ellipse at 12% 0%,#e5e7ff 0,transparent 48%),radial-gradient(ellipse at 90% 20%,#f0e7ff 0,transparent 40%)}
+.eyebrow{display:inline-block;background:var(--soft);color:var(--accent);border:1px solid #dfe1ff;padding:5px 11px;border-radius:99px;font-size:.82rem;font-weight:750}
+h1{font-size:clamp(2.4rem,6vw,4.5rem);line-height:1.06;letter-spacing:-.055em;max-width:850px;margin:20px 0}
+.lead{font-size:clamp(1.05rem,2vw,1.25rem);color:var(--muted);max-width:720px}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+section{padding:58px 0}
+h2{font-size:clamp(1.7rem,3vw,2.4rem);line-height:1.15;letter-spacing:-.035em;margin:0 0 12px}
+.intro{color:var(--muted);max-width:700px;margin:0 0 28px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px}
+.card .icon{font-size:1.6rem}
+.card h3{margin:10px 0 6px;font-size:1.08rem}
+.card p{color:var(--muted);margin:0;font-size:.94rem}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;counter-reset:step}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px}
+.step:before{counter-increment:step;content:counter(step);display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--soft);color:var(--accent);font-weight:800}
+.step h3{margin:14px 0 6px}
+.step p{margin:0;color:var(--muted);font-size:.94rem}
+.status{background:#f0f7f4;border:1px solid #cfe7da;border-radius:18px;padding:24px}
+.status h2{font-size:1.5rem}
+.status p{color:#405c50}
+.status ul{margin:12px 0 0;padding-left:22px}
+.status li{margin:7px 0}
+.contact{background:#171d31;color:#fff;border-radius:22px;padding:34px}
+.contact p{color:#c6cce0;max-width:650px}
+.contact .btn{margin:8px 8px 0 0}
+footer{padding:28px 0;color:var(--muted);font-size:.88rem}
+@media(max-width:760px){.grid,.steps{grid-template-columns:1fr}.hero{padding:62px 0 54px}.navlinks{gap:10px}.navlinks a:not(.btn){display:none}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0d1220;--surface:#151d2d;--ink:#edf1fa;--muted:#a6b0c3;--line:#29344a;--soft:#24284a}.hero{background:radial-gradient(ellipse at 12% 0%,#24264c 0,transparent 48%),radial-gradient(ellipse at 90% 20%,#302344 0,transparent 40%)}.status{background:#14251f;border-color:#28533f}.status p{color:#bad7c8}.contact{background:#080d18}.navlinks a{color:var(--muted)}}
+</style>
+</head>
+<body>
+<header><nav class="wrap">
+<a class="brand" href="product.html"><span>💬</span>VibeFeedback</a>
+<div class="navlinks"><a href="#how">Как работает</a><a href="#features">Возможности</a><a href="#status">Статус</a><a class="btn primary" href="index.html">Открыть демо</a></div>
+</nav></header>
+<main>
+<div class="hero"><div class="wrap">
+<span class="eyebrow">Обратная связь, которая помогает развиваться</span>
+<h1>Услышать клиента.<br>Понять главное.<br>Стать лучше.</h1>
+<p class="lead">VibeFeedback собирает идеи, отзывы, вопросы и сообщения об ошибках в одном месте — чтобы команде было проще видеть, что важно пользователям, и работать с этим.</p>
+<div class="actions"><a class="btn primary" href="index.html">Попробовать демонстрацию</a><a class="btn" href="#how">Посмотреть, как это работает</a></div>
+</div></div>
+<section id="how"><div class="wrap">
+<h2>От сообщения до понятной задачи</h2>
+<p class="intro">Вместо разрозненных писем и сообщений — единый поток обратной связи и рабочий список для команды.</p>
+<div class="steps">
+<div class="step"><h3>Клиент оставляет отзыв</h3><p>Форма принимает идею, проблему, вопрос или похвалу. Можно добавить оценку и контакт для ответа.</p></div>
+<div class="step"><h3>Сообщение попадает в бэклог</h3><p>Отзывы можно просматривать, фильтровать и распределять по статусам и приоритетам.</p></div>
+<div class="step"><h3>Команда видит, что важно</h3><p>Теги и сводная панель помогают находить повторяющиеся темы и не терять полезные предложения.</p></div>
+</div>
+</div></section>
+<section id="features"><div class="wrap">
+<h2>Что уже есть в продукте</h2>
+<p class="intro">Ниже — возможности текущей версии, а не обещания будущего функционала.</p>
+<div class="grid">
+<div class="card"><div class="icon">📝</div><h3>Форма обратной связи</h3><p>Сбор идей, ошибок, вопросов и похвалы с оценкой пользовательского опыта.</p></div>
+<div class="card"><div class="icon">🗂️</div><h3>Бэклог отзывов</h3><p>Статусы, приоритеты, типы и теги для систематизации сообщений.</p></div>
+<div class="card"><div class="icon">📊</div><h3>Обзор и аналитика</h3><p>Сводные показатели и распределение отзывов по категориям.</p></div>
+<div class="card"><div class="icon">👤</div><h3>Аккаунты и проекты</h3><p>Отдельные проекты пользователей и проверка доступа к данным своего аккаунта.</p></div>
+<div class="card"><div class="icon">🔐</div><h3>Защита аккаунта</h3><p>Защищённые сессии, CSRF-проверка и ограничение частоты запросов.</p></div>
+<div class="card"><div class="icon">📤</div><h3>Экспорт данных</h3><p>Экспорт данных аккаунта в JSON и возможность удалить аккаунт с подтверждением.</p></div>
+</div>
+</div></section>
+<section id="status"><div class="wrap">
+<div class="status">
+<h2>Текущий статус разработки</h2>
+<p>VibeFeedback уже имеет работающий демонстрационный интерфейс и серверную основу. Сейчас мы готовим продукт к пилотному тестированию с первыми компаниями.</p>
+<ul>
+<li>Автоматическая классификация пока работает по правилам; ИИ-классификация не подключена.</li>
+<li>Подтверждение электронной почты, восстановление пароля и приём платежей ещё не реализованы.</li>
+<li>Российская инфраструктура и юридическая подготовка для обработки реальных данных клиентов требуют отдельного завершения.</li>
+<li>Демонстрационная страница содержит пример продукта и тестовые данные; не отправляйте туда конфиденциальную информацию.</li>
+</ul>
+</div>
+</div></section>
+<section><div class="wrap">
+<div class="contact">
+<h2>Хотите посмотреть VibeFeedback?</h2>
+<p>Ищу компании для знакомства с продуктом и пилотного тестирования. Можно обсудить задачи вашего бизнеса, показать текущую версию и вместе определить, будет ли сервис полезен.</p>
+<a class="btn primary" href="index.html">Открыть демонстрацию</a>
+<a class="btn" href="https://t.me/IgEfR" target="_blank" rel="noopener noreferrer">Написать в Telegram</a>
+<a class="btn" href="mailto:rromanov2023@gmail.com">Написать на email</a>
+</div>
+</div></section>
+</main>
+<footer><div class="wrap">© VibeFeedback · Проект находится в разработке. Возможности и условия пилотного тестирования обсуждаются индивидуально.</div></footer>
+</body>
+</html>
