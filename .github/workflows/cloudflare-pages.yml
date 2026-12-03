@@ -91,6 +91,10 @@ jobs:
             cat /tmp/vibefeedback-worker.log
             exit 1
           fi
+          if ! node tests/tenant-isolation-smoke.mjs; then
+            cat /tmp/vibefeedback-worker.log
+            exit 1
+          fi
 
   deploy_preview:
     if: github.event_name == 'pull_request'
