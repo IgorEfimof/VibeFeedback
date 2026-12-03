@@ -321,9 +321,9 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
         </select>
         <select id="f-priority">
           <option value="all">Любой приоритет</option>
-          <option value="p0">P0 · критично</option>
+          <option value="p0">P0 · критичный</option>
           <option value="p1">P1 · высокий</option>
-          <option value="p2">P2 · средний</option>
+          <option value="p2">P2 · обычный</option>
           <option value="p3">P3 · низкий</option>
         </select>
         <div class="toolbar-actions">
@@ -334,6 +334,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
           <button class="btn sm danger" onclick="clearAll()" title="Удалить все данные">🗑</button>
         </div>
       </div>
+      <p class="tiny-note" style="margin-top:9px">Приоритет помогает выбрать очередность работы: P0 — проверить первым, P1 — в ближайшее время, P2 — обычная очередь, P3 — можно отложить. Приоритет можно изменить в карточке.</p>
     </div>
     <div class="kanban-scroll">
       <div class="kanban">
@@ -397,8 +398,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
     <div class="toolbar-actions">
       <a class="btn" href="https://t.me/IgEfR" target="_blank" rel="noopener noreferrer">✈️ Telegram</a>
       <a class="btn" href="mailto:rromanov2023@gmail.com">✉️ Email</a>
-      <details class="phone-reveal">
-        <summary class="btn">📞 Показать телефон</summary>
+      <details class="phone-reveal">        <summary class="btn">📞 Показать телефон</summary>
         <a class="btn" href="tel:+79605120071">+7 (960) 512-00-71</a>
       </details>
     </div>
@@ -446,7 +446,8 @@ const TYPE_HELP={
  question:'Задайте вопрос о продукте или его возможностях.'
 };
 const STATUS={new:{l:'Новые'},progress:{l:'В работе'},done:{l:'Готово'},rejected:{l:'Отклонено'}};
-const PRIORITY={p0:{l:'P0 · критично',c:'#ef4444'},p1:{l:'P1 · высокий',c:'#f59e0b'},p2:{l:'P2 · средний',c:'#38bdf8'},p3:{l:'P3 · низкий',c:'#6b7280'}};
+const PRIORITY={p0:{l:'P0 · критично',c:'#ef4444'},p1:{l:'P1 · высокий',c:'#f59e0b'},p2:{l:'P2 · обычный',c:'#38bdf8'},p3:{l:'P3 · низкий',c:'#6b7280'}};
+const PRIORITY_HELP={p0:'Критичный: проверьте в первую очередь. Проблема может мешать пользоваться продуктом или затрагивать важную функцию.',p1:'Высокий: требует внимания в ближайшее время, хотя работа с продуктом обычно ещё возможна.',p2:'Обычный: важная задача без признаков срочности. Её можно включить в текущий план работ.',p3:'Низкий: срочности сейчас нет. Можно запланировать на будущее.'};
 const TAG_RULES=[
  [/(медленн|тормоз|грузит|загруз|производ|скорост|лаг)/i,'Производительность'],
  [/(дизайн|интерфейс|кнопк|верстк|ui|экран|шрифт|цвет|темн|тёмн|тему|тема)/i,'Интерфейс'],
@@ -797,8 +798,7 @@ async function exportAccountData(){
   document.body.appendChild(link);link.click();link.remove();
   setTimeout(function(){URL.revokeObjectURL(url)},2000);
   accountNotice='Экспорт готов. JSON-файл содержит данные аккаунта, проекты и отзывы.';accountNoticeType='ok';
-  renderAccount();
- }catch(error){
+  renderAccount(); }catch(error){
   accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
  }
 }
@@ -961,7 +961,7 @@ function card(it){
  return '<div class="kcard" draggable="true" data-id="'+it.id+'" onclick="openDetail(\''+it.id+'\')">'+
   '<div class="kcard-top"><span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
   '<div class="txt">'+esc(cut(it.text,110))+'</div>'+tags+
-  '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l.split(' · ')[0]+'</span></div></div>';
+  '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" title="'+esc(PRIORITY_HELP[it.priority||'p2'])+'" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l+'</span></div></div>';
 }
 async function setStatus(id,st){
  const it=state.items.find(function(x){return x.id===id});
@@ -994,10 +994,13 @@ function openDetail(id){
   '<div class="d-meta"><span>📅 '+fmtDate(it.ts)+'</span><span>📄 '+esc(it.page||'—')+'</span>'+(it.email?'<span>✉️ '+esc(it.email)+'</span>':'')+'</div>'+
   ((it.tags||[]).length?'<div class="tagline" style="margin-bottom:12px">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'')+
   '<div class="field"><label>Статус</label><select id="d-status">'+stOpts+'</select></div>'+
-  '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select></div>'+
+  '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select><p class="tiny-note" id="d-priority-help" style="margin-top:6px">'+esc(PRIORITY_HELP[it.priority||'p2'])+'</p></div>'+
   '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
   '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
   (!serverMode?'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>':'')+'</div>';
+ const prioritySelect=document.getElementById('d-priority');
+ const priorityHelp=document.getElementById('d-priority-help');
+ if(prioritySelect&&priorityHelp)prioritySelect.addEventListener('change',function(){priorityHelp.textContent=PRIORITY_HELP[prioritySelect.value]||''});
  openOverlay('detail-overlay');
 }
 async function saveDetail(id){
