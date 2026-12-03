@@ -13,3 +13,12 @@ CREATE TABLE IF NOT EXISTS feedback_attachments (
 
 CREATE INDEX IF NOT EXISTS idx_feedback_attachments_project_feedback
   ON feedback_attachments(project_id, feedback_id, created_at);
+
+-- Enforce the per-feedback limit inside D1 as well as in request validation,
+-- so concurrent uploads cannot exceed the limit.
+CREATE TRIGGER IF NOT EXISTS trg_feedback_attachments_max_three
+BEFORE INSERT ON feedback_attachments
+WHEN (SELECT COUNT(*) FROM feedback_attachments WHERE feedback_id = NEW.feedback_id) >= 3
+BEGIN
+  SELECT RAISE(ABORT, 'feedback attachment limit exceeded');
+END;
