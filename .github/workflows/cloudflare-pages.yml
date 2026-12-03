@@ -59,8 +59,8 @@ jobs:
       - name: Smoke-test authentication API against local D1
         working-directory: worker
         run: |
-          npx --yes wrangler@4 d1 migrations apply vibefeedback-db --local
-          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --log-level error > /tmp/vibefeedback-worker.log 2>&1 &
+          npx --yes wrangler@4 d1 migrations apply vibefeedback-test-db --local --config wrangler.test.toml
+          npx --yes wrangler@4 dev --config wrangler.test.toml --local --ip 127.0.0.1 --port 8787 --log-level error > /tmp/vibefeedback-worker.log 2>&1 &
           worker_pid=$!
           cleanup() {
             kill "$worker_pid" 2>/dev/null || true
