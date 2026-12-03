@@ -123,6 +123,17 @@ const firstSubmission = await request("/api/feedback", {
 assert.equal(firstSubmission.status, 201);
 const firstSubmissionBody = await firstSubmission.json();
 
+// The preview/local Worker intentionally has no R2 binding yet. The API must
+// fail closed instead of claiming that an image was saved when storage is absent.
+const attachmentForm = new FormData();
+attachmentForm.append("files", new Blob(["not uploaded without storage"], { type: "image/png" }), "preview.png");
+const unavailableAttachment = await request(
+  "/api/feedback/" + encodeURIComponent(firstSubmissionBody.id) +
+  "/attachments?project_public_id=" + encodeURIComponent(meBody.projects[0].public_id),
+  { method: "POST", body: attachmentForm }
+);
+assert.equal(unavailableAttachment.status, 503, "Attachment upload must fail closed until private object storage is configured");
+
 const repeatedSubmission = await request("/api/feedback", {
   method: "POST",
   headers: { "Content-Type": "application/json", "Idempotency-Key": firstIdempotencyKey },
