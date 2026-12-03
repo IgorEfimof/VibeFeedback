@@ -105,7 +105,9 @@ VibeFeedback помогает собирать отзывы в одном мес
 Буду рад отзывам о VibeFeedback, предложениям по развитию, сообщениям об ошибках и сотрудничеству.
 
 - ✈️ Telegram: [@IgEfR](https://t.me/IgEfR)
-- 📞 Телефон: **+7 (960) 512-00-71**
+- ✉️ Email: [rromanov2023@gmail.com](mailto:rromanov2023@gmail.com)
+
+Телефон доступен на сайте VibeFeedback по отдельной кнопке и не публикуется в README.
 
 ---
 
