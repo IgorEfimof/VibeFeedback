@@ -129,6 +129,53 @@ try {
   );
   assert.equal(crossUpdate.status, 404, "Tenant A must not update tenant B's feedback");
 
+  const crossDelete = await request(
+    `/api/projects/${encodeURIComponent(tenantB.project.id)}/feedback`,
+    {
+      method: "DELETE",
+      headers: {
+        Cookie: tenantA.auth.cookie,
+        "X-CSRF-Token": tenantA.auth.csrf,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ id: feedbackB.id })
+    }
+  );
+  assert.equal(crossDelete.status, 404, "Tenant A must not delete tenant B's feedback");
+
+  const missingCsrfDelete = await request(
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/feedback`,
+    {
+      method: "DELETE",
+      headers: {
+        Cookie: tenantA.auth.cookie,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ id: feedbackA.id })
+    }
+  );
+  assert.equal(missingCsrfDelete.status, 403, "Feedback deletion must require CSRF validation");
+
+  const ownDelete = await request(
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/feedback`,
+    {
+      method: "DELETE",
+      headers: {
+        Cookie: tenantA.auth.cookie,
+        "X-CSRF-Token": tenantA.auth.csrf,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ id: feedbackA.id })
+    }
+  );
+  assert.equal(ownDelete.status, 200, `Tenant A should delete its own feedback: ${await ownDelete.clone().text()}`);
+  const ownDeleteBody = await ownDelete.json();
+  assert.equal(ownDeleteBody.deleted, true);
+
+  const afterDelete = await getProjectFeedback(tenantA, tenantA.project.id);
+  assert.equal(afterDelete.status, 200);
+  assert.equal((await afterDelete.json()).items.length, 0, "Deleted feedback must disappear from the owner's backlog");
+
   const exportA = await request("/api/auth/export", {
     headers: { Cookie: tenantA.auth.cookie }
   });
