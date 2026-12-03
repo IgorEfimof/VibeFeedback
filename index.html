@@ -446,6 +446,7 @@ const TYPE_HELP={
  question:'Задайте вопрос о продукте или его возможностях.'
 };
 const STATUS={new:{l:'Новые'},progress:{l:'В работе'},done:{l:'Готово'},rejected:{l:'Отклонено'}};
+const STATUS_HELP={new:'Новое обращение. Его ещё нужно прочитать и решить, что делать дальше.',progress:'Обращение взяли в работу: его изучают, проверяют или выполняют.',done:'Работа завершена: проблема решена или запрос выполнен.',rejected:'Решили не брать обращение в работу.'};
 const PRIORITY={p0:{l:'P0 · критично',c:'#ef4444'},p1:{l:'P1 · высокий',c:'#f59e0b'},p2:{l:'P2 · обычный',c:'#38bdf8'},p3:{l:'P3 · низкий',c:'#6b7280'}};
 const PRIORITY_HELP={p0:'Критичный: проверьте в первую очередь. Проблема может мешать пользоваться продуктом или затрагивать важную функцию.',p1:'Высокий: требует внимания в ближайшее время, хотя работа с продуктом обычно ещё возможна.',p2:'Обычный: важная задача без признаков срочности. Её можно включить в текущий план работ.',p3:'Низкий: срочности сейчас нет. Можно запланировать на будущее.'};
 const TAG_RULES=[
@@ -984,6 +985,10 @@ function updatePriorityHelp(value){
  const help=document.getElementById('d-priority-help');
  if(help)help.textContent=PRIORITY_HELP[value]||'';
 }
+function updateStatusHelp(value){
+ const help=document.getElementById('d-status-help');
+ if(help)help.textContent=STATUS_HELP[value]||'';
+}
 function openDetail(id){
  const it=state.items.find(function(x){return x.id===id});
  if(!it)return;
@@ -997,7 +1002,7 @@ function openDetail(id){
   '<div class="d-text">'+esc(it.text)+'</div>'+
   '<div class="d-meta"><span>📅 '+fmtDate(it.ts)+'</span><span>📄 '+esc(it.page||'—')+'</span>'+(it.email?'<span>✉️ '+esc(it.email)+'</span>':'')+'</div>'+
   ((it.tags||[]).length?'<div class="tagline" style="margin-bottom:12px">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'')+
-  '<div class="field"><label>Статус</label><select id="d-status">'+stOpts+'</select></div>'+
+  '<div class="field"><label>Статус</label><select id="d-status" onchange="updateStatusHelp(this.value)">'+stOpts+'</select><p class="tiny-note" id="d-status-help" style="margin-top:6px">'+esc(STATUS_HELP[it.status||'new'])+'</p></div>'+
   '<div class="field"><label>Приоритет</label><select id="d-priority" onchange="updatePriorityHelp(this.value)">'+prOpts+'</select><p class="tiny-note" id="d-priority-help" style="margin-top:6px">'+esc(PRIORITY_HELP[it.priority||'p2'])+'</p></div>'+
   '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
   '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
