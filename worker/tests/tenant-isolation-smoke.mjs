@@ -182,8 +182,11 @@ try {
   assert.equal(exportA.status, 200);
   const exportABody = await exportA.json();
   assert.equal(exportABody.projects.length, 1);
-  assert.equal(exportABody.feedback.length, 1);
-  assert.equal(exportABody.feedback[0].id, feedbackA.id);
+  assert.equal(exportABody.feedback.length, 0);
+  assert.ok(
+    !JSON.stringify(exportABody).includes("Private feedback belonging only to tenant A"),
+    "Tenant A's export must not contain deleted feedback"
+  );
   assert.ok(
     !JSON.stringify(exportABody).includes("Private feedback belonging only to tenant B"),
     "Tenant A's export must not contain tenant B's feedback"
