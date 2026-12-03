@@ -425,19 +425,24 @@ async function uploadFeedbackAttachments(request, env, cors, feedbackId) {
   if (Number(existing?.count || 0) + files.length > 3)
     return response({ error: "A feedback item can have no more than 3 images" }, 400, cors);
 
+  const prepared = [];
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const contentType = sniffImageType(bytes);
+    if (!contentType || (file.type && file.type !== contentType))
+      return response({ error: "Only valid JPEG, PNG, and WebP images are accepted" }, 415, cors);
+    prepared.push({ bytes, contentType });
+  }
+
   const stored = [];
   try {
-    for (const file of files) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const contentType = sniffImageType(bytes);
-      if (!contentType || (file.type && file.type !== contentType))
-        return response({ error: "Only valid JPEG, PNG, and WebP images are accepted" }, 415, cors);
+    for (const item of prepared) {
       const id = crypto.randomUUID();
       const storageKey = feedback.project_id + "/" + feedbackId + "/" + id;
-      await env.ATTACHMENTS.put(storageKey, bytes, {
-        httpMetadata: { contentType, cacheControl: "private, no-store" }
+      await env.ATTACHMENTS.put(storageKey, item.bytes, {
+        httpMetadata: { contentType: item.contentType, cacheControl: "private, no-store" }
       });
-      stored.push({ id, storageKey, contentType, byteSize: bytes.byteLength });
+      stored.push({ id, storageKey, contentType: item.contentType, byteSize: item.bytes.byteLength });
     }
     const createdAt = new Date().toISOString();
     await env.DB.batch(stored.map(item => env.DB.prepare(
@@ -615,7 +620,18 @@ async function handle(request, env) {
       ? parsed.value.confirmation_email.trim().toLowerCase() : "";
     if (!confirmationEmail || confirmationEmail !== String(user.email).toLowerCase())
       return response({ error: "Confirmation email does not match the account" }, 400, cors);
+    const attachmentRows = await env.DB.prepare(
+      "SELECT a.storage_key FROM feedback_attachments a JOIN projects p ON p.id = a.project_id WHERE p.owner_user_id = ?"
+    ).bind(user.user_id).all();
+    const attachmentKeys = (attachmentRows.results || []).map(item => item.storage_key);
+    if (attachmentKeys.length && !env.ATTACHMENTS)
+      return response({ error: "Image storage is unavailable; account was not deleted." }, 503, cors);
+    if (attachmentKeys.length) {
+      try { await env.ATTACHMENTS.delete(attachmentKeys); }
+      catch { return response({ error: "Could not remove account attachments." }, 503, cors); }
+    }
     await env.DB.batch([
+      env.DB.prepare("DELETE FROM feedback_attachments WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
       env.DB.prepare("DELETE FROM feedback_idempotency WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
       env.DB.prepare("DELETE FROM feedback WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
       env.DB.prepare("DELETE FROM projects WHERE owner_user_id = ?").bind(user.user_id),
