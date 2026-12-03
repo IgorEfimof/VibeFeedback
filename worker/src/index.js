@@ -399,6 +399,8 @@ async function uploadFeedbackAttachments(request, env, cors, feedbackId) {
   const contentLength = Number(request.headers.get("Content-Length") || 0);
   if (contentLength > 16 * 1024 * 1024)
     return response({ error: "Attachment request is too large" }, 413, cors);
+  if (await rateLimited(request, env, "feedback-attachments", 10, 600))
+    return response({ error: "Too many attachment uploads. Please try again later." }, 429, cors);
 
   const projectPublicId = new URL(request.url).searchParams.get("project_public_id") || "";
   if (!projectPublicId || projectPublicId.length > 100 || !feedbackId || feedbackId.length > 100)
@@ -416,9 +418,6 @@ async function uploadFeedbackAttachments(request, env, cors, feedbackId) {
     return response({ error: "Choose between 1 and 3 images" }, 400, cors);
   if (files.some(file => file.size < 1 || file.size > 5 * 1024 * 1024))
     return response({ error: "Each image must be no larger than 5 MB" }, 413, cors);
-  if (await rateLimited(request, env, "feedback-attachments", 10, 600))
-    return response({ error: "Too many attachment uploads. Please try again later." }, 429, cors);
-
   const existing = await env.DB.prepare(
     "SELECT COUNT(*) AS count FROM feedback_attachments WHERE feedback_id = ?"
   ).bind(feedbackId).first();
