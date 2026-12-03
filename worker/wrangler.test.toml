@@ -1,0 +1,17 @@
+name = "vibefeedback-api-test"
+main = "src/index.js"
+compatibility_date = "2026-11-26"
+
+[vars]
+ALLOWED_ORIGINS = "https://vibefeedback.pages.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vibefeedback-test-db"
+database_id = "00000000-0000-0000-0000-000000000001"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "ATTACHMENTS"
+bucket_name = "vibefeedback-test-attachments"
+preview_bucket_name = "vibefeedback-test-attachments-preview"
