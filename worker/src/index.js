@@ -418,6 +418,8 @@ async function uploadFeedbackAttachments(request, env, cors, feedbackId) {
     return response({ error: "Choose between 1 and 3 images" }, 400, cors);
   if (files.some(file => file.size < 1 || file.size > 5 * 1024 * 1024))
     return response({ error: "Each image must be no larger than 5 MB" }, 413, cors);
+  if (files.reduce((total, file) => total + file.size, 0) > 15 * 1024 * 1024)
+    return response({ error: "Total image size must not exceed 15 MB" }, 413, cors);
   const existing = await env.DB.prepare(
     "SELECT COUNT(*) AS count FROM feedback_attachments WHERE feedback_id = ?"
   ).bind(feedbackId).first();
