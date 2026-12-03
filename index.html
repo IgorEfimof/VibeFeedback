@@ -988,7 +988,7 @@ function openDetail(id){
   '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select></div>'+
   '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
   '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
-  (personalMode?'':'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>')+'</div>';
+  (!serverMode?'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>')+'</div>';
  openOverlay('detail-overlay');
 }
 async function saveDetail(id){
@@ -1013,10 +1013,26 @@ async function saveDetail(id){
  save();closeOverlay('detail-overlay');renderAll();
  toast('Карточка обновлена ✅');
 }
-function delItem(id){
- if(personalMode){toast('Удаление отзывов подключим отдельным безопасным действием.');return}
+async function delItem(id){
+ const it=state.items.find(function(x){return x.id===id});
+ if(!it)return;
  if(serverMode){toast('Общая база пока доступна только для просмотра.');return}
- if(!confirm('Удалить отзыв из бэклога?'))return;
+ if(!confirm('Удалить это сообщение? Восстановить его будет нельзя.'))return;
+ if(personalMode){
+  try{
+   const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback',{
+    method:'DELETE',
+    credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},
+    body:JSON.stringify({id:id})
+   });
+   const result=await response.json().catch(function(){return {}});
+   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось удалить сообщение');
+   state.items=state.items.filter(function(x){return x.id!==id});
+   closeOverlay('detail-overlay');renderAll();toast('Сообщение удалено');
+  }catch(error){toast('Ошибка удаления: '+error.message)}
+  return;
+ }
  state.items=state.items.filter(function(x){return x.id!==id});
  save();closeOverlay('detail-overlay');renderAll();
  toast('Удалено');
