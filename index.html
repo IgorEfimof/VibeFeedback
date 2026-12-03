@@ -315,7 +315,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
         <select id="f-type">
           <option value="all">Все типы</option>
           <option value="idea">💡 Идеи</option>
-          <option value="bug">🐛 Баги</option>
+          <option value="bug">⚠️ Ошибки</option>
           <option value="praise">❤️ Похвалы</option>
           <option value="question">❓ Вопросы</option>
         </select>
@@ -366,7 +366,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
       <h3 class="card-title">Быстрый старт: собрать первый отзыв</h3>
       <ol class="steps">
         <li>Вкладка «Демо-продукт» — тестовая страница, где виджет уже «встроен в продукт». Нажмите кнопку 💬 «Отзыв» в правом нижнем углу экрана.</li>
-        <li>В открывшемся виджете выберите оценку (эмодзи от 😡 до 😍), тип отзыва (идея / баг / похвала / вопрос) и напишите текст. Нажмите «Отправить отзыв → в бэклог».</li>
+        <li>В открывшемся виджете выберите оценку (эмодзи от 😡 до 😍), тип обращения (идея / ошибка / похвала / вопрос) и напишите текст. Нажмите «Отправить отзыв → в бэклог».</li>
         <li>Откройте вкладку «Бэклог»: ваш отзыв уже карточкой в колонке «Новые», теги и приоритет P0–P3 проставлены автоматически (баг с низкой оценкой получает P0).</li>
         <li>Перетащите карточку мышью в «В работе» или «Готово». На телефоне: коснитесь карточки и смените статус в поле «Статус».</li>
         <li>Вкладка «Дашборд» сама считает метрики: среднюю оценку, долю положительных оценок (4–5), динамику за 14 дней и топ-темы отзывов.</li>
@@ -435,9 +435,15 @@ const API_BASE=location.hostname.endsWith('.github.io')?'https://vibefeedback-ap
 const URL_PROJECT_PUBLIC_ID=new URLSearchParams(location.search).get('project')||'';
 const TYPES={
  idea:{l:'Идея',i:'💡',c:'#a855f7'},
- bug:{l:'Баг',i:'🐛',c:'#ef4444'},
+ bug:{l:'Ошибка',i:'⚠️',c:'#ef4444'},
  praise:{l:'Похвала',i:'❤️',c:'#ec4899'},
  question:{l:'Вопрос',i:'❓',c:'#38bdf8'}
+};
+const TYPE_HELP={
+ idea:'Предложите новую функцию или улучшение.',
+ bug:'Сообщите, что работает неправильно или мешает пользоваться продуктом.',
+ praise:'Расскажите, что вам понравилось.',
+ question:'Задайте вопрос о продукте или его возможностях.'
 };
 const STATUS={new:{l:'Новые'},progress:{l:'В работе'},done:{l:'Готово'},rejected:{l:'Отклонено'}};
 const PRIORITY={p0:{l:'P0 · критично',c:'#ef4444'},p1:{l:'P1 · высокий',c:'#f59e0b'},p2:{l:'P2 · средний',c:'#38bdf8'},p3:{l:'P3 · низкий',c:'#6b7280'}};
@@ -447,7 +453,8 @@ const TAG_RULES=[
  [/(цен|тариф|плат|оплат|дорог|подписк|бесплатн)/i,'Оплата'],
  [/(вход|логин|регистр|парол|авторизац|аккаунт|google)/i,'Авторизация'],
  [/(ошибк|падает|краш|не работает|баг|слома|пуст)/i,'Ошибки'],
- [/(экспорт|csv|выгрузк|импорт|backup|jira|интеграц)/i,'Интеграции'],
+ [/(экспорт|csv|выгрузк|импорт|backup)/i,'Импорт и экспорт'],
+ [/(интеграц|jira|trello|notion|telegram api|api)/i,'Интеграции'],
  [/(мобильн|телефон|iphone|айфон|android|приложен|офлайн|сети)/i,'Мобильные'],
  [/(уведомл|email|почт|пуш|письм|telegram|чат)/i,'Уведомления'],
  [/(отчет|отчёт|график|аналитик|метрик|burndown)/i,'Аналитика'],
@@ -573,7 +580,7 @@ function formHTML(pfx){
  const rateBtns=rates.map(function(e,i){return '<button type="button" class="rate-btn" data-v="'+(i+1)+'" aria-label="Оценка '+(i+1)+'">'+e+'</button>'}).join('');
  const typeBtns=Object.keys(TYPES).map(function(k){return '<button type="button" class="type-btn'+(k==='idea'?' sel':'')+'" data-t="'+k+'">'+TYPES[k].i+' '+TYPES[k].l+'</button>'}).join('');
  return '<div class="field"><label>Как настроение после работы с продуктом?</label><div class="rate-row">'+rateBtns+'</div></div>'+
- '<div class="field"><label>Что это было?</label><div class="type-row">'+typeBtns+'</div></div>'+
+ '<div class="field"><label>С чем вы столкнулись?</label><div class="type-row">'+typeBtns+'</div><p class="tiny-note" id="'+pfx+'-type-help" style="margin-top:6px">'+TYPE_HELP.idea+'</p></div>'+
  '<div class="field"><label>Расскажите подробнее</label><textarea id="'+pfx+'-text" placeholder="Что понравилось, что сломалось, чего не хватает…"></textarea></div>'+
  '<div class="field"><label>Email — необязательно, ответим, если нужно</label><input type="email" id="'+pfx+'-email" placeholder="you@company.ru"></div>'+
  '<button type="button" class="btn primary wide go">Отправить отзыв → в бэклог</button>'+
@@ -586,7 +593,7 @@ function bindForm(pfx,onDone){
   const rb=e.target.closest('.rate-btn');
   if(rb){rating=+rb.dataset.v;root.querySelectorAll('.rate-btn').forEach(function(x,i){x.classList.toggle('sel',i<rating)});return}
   const tb=e.target.closest('.type-btn');
-  if(tb){type=tb.dataset.t;root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x===tb)})}
+  if(tb){type=tb.dataset.t;root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x===tb)});const help=document.getElementById(pfx+'-type-help');if(help)help.textContent=TYPE_HELP[type]||'';}
  });
  const submitButton=root.querySelector('.go');
  submitButton.addEventListener('click',async function(){
@@ -606,6 +613,7 @@ function bindForm(pfx,onDone){
    document.getElementById(pfx+'-email').value='';
    root.querySelectorAll('.rate-btn').forEach(function(x){x.classList.remove('sel')});
    root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x.dataset.t==='idea')});
+   const typeHelp=document.getElementById(pfx+'-type-help');if(typeHelp)typeHelp.textContent=TYPE_HELP.idea;
    if(onDone)onDone(it);
   }finally{
    submitButton.disabled=false;
