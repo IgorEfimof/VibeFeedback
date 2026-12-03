@@ -131,6 +131,14 @@ svg text{font-family:inherit}
 .form-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:14px;align-items:start}
 @media(max-width:820px){.form-grid{grid-template-columns:minmax(0,1fr)}}
 .field{margin-bottom:14px}
+.attachment-picker{display:block;width:100%;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font:inherit;font-size:.9rem}
+.attachment-help{margin-top:7px;color:var(--muted);font-size:.78rem}
+.attachment-preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:9px;margin-top:10px}
+.attachment-thumb{position:relative;min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2)}
+.attachment-thumb img{display:block;width:100%;height:100px;object-fit:cover}
+.attachment-thumb span{display:block;padding:5px 7px;font-size:.72rem;color:var(--muted);overflow-wrap:anywhere}
+.attachment-remove{position:absolute;top:5px;right:5px;width:27px;height:27px;border:1px solid rgba(255,255,255,.35);border-radius:50%;background:rgba(15,23,42,.88);color:#fff;font-size:19px;line-height:1;cursor:pointer}
+
 .field label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px;font-weight:600}
 textarea,input[type=text],input[type=email],input[type=password],select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit;font-size:16px}
 textarea{min-height:96px;resize:vertical}
@@ -575,12 +583,55 @@ function formHTML(pfx){
  '<div class="field"><label>Что это было?</label><div class="type-row">'+typeBtns+'</div></div>'+
  '<div class="field"><label>Расскажите подробнее</label><textarea id="'+pfx+'-text" placeholder="Что понравилось, что сломалось, чего не хватает…"></textarea></div>'+
  '<div class="field"><label>Email — необязательно, ответим, если нужно</label><input type="email" id="'+pfx+'-email" placeholder="you@company.ru"></div>'+
+ '<div class="field"><label for="'+pfx+'-images">Скриншоты или фотографии (до 3 файлов)</label><input class="attachment-picker" type="file" id="'+pfx+'-images" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="'+pfx+'-images-help">'+
+ '<p class="attachment-help" id="'+pfx+'-images-help">JPEG, PNG или WebP · до 5 МБ на файл. Сейчас доступен только предварительный просмотр: изображения пока не отправляются и не сохраняются на сервере.</p>'+
+ '<div class="attachment-preview" id="'+pfx+'-images-preview" aria-live="polite"></div></div>'+
  '<button type="button" class="btn primary wide go">Отправить отзыв → в бэклог</button>'+
  '<p class="tiny-note" style="margin-top:10px">Отзыв автоматически получит теги и приоритет и появится в разделе «Бэклог».</p>';
 }
 function bindForm(pfx,onDone){
  let rating=0,type='idea';
  const root=document.getElementById(pfx+'-form');
+ const imageInput=root.querySelector('#'+pfx+'-images');
+ const imagePreview=root.querySelector('#'+pfx+'-images-preview');
+ let selectedImages=[];
+ function renderImagePreview(){
+  imagePreview.replaceChildren();
+  selectedImages.forEach(function(file,index){
+   const url=URL.createObjectURL(file);
+   const card=document.createElement('div');card.className='attachment-thumb';
+   const image=document.createElement('img');image.src=url;image.alt='Предпросмотр: '+file.name;
+   image.addEventListener('load',function(){URL.revokeObjectURL(url)},{once:true});
+   image.addEventListener('error',function(){URL.revokeObjectURL(url)},{once:true});
+   const name=document.createElement('span');name.textContent=file.name;
+   const remove=document.createElement('button');remove.type='button';remove.className='attachment-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить файл '+file.name);
+   remove.addEventListener('click',function(){
+    selectedImages.splice(index,1);
+    const transfer=new DataTransfer();selectedImages.forEach(function(item){transfer.items.add(item)});
+    imageInput.files=transfer.files;
+    renderImagePreview();
+   });
+   card.append(image, name, remove);imagePreview.append(card);
+  });
+ }
+ imageInput.addEventListener('change',function(){
+  const files=Array.from(imageInput.files||[]);
+  if(files.length>3){toast('Можно выбрать не более трёх изображений.');}
+  const accepted=[];
+  for(const file of files.slice(0,3)){
+   if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
+    toast('Файл «'+file.name+'» пропущен: разрешены только JPEG, PNG и WebP.');continue;
+   }
+   if(file.size>5*1024*1024){
+    toast('Файл «'+file.name+'» больше 5 МБ и не добавлен.');continue;
+   }
+   accepted.push(file);
+  }
+  selectedImages=accepted;
+  const transfer=new DataTransfer();selectedImages.forEach(function(file){transfer.items.add(file)});
+  imageInput.files=transfer.files;
+  renderImagePreview();
+ });
  root.addEventListener('click',function(e){
   const rb=e.target.closest('.rate-btn');
   if(rb){rating=+rb.dataset.v;root.querySelectorAll('.rate-btn').forEach(function(x,i){x.classList.toggle('sel',i<rating)});return}
@@ -603,6 +654,9 @@ function bindForm(pfx,onDone){
    rating=0;type='idea';
    document.getElementById(pfx+'-text').value='';
    document.getElementById(pfx+'-email').value='';
+   selectedImages=[];
+   imageInput.value='';
+   renderImagePreview();
    root.querySelectorAll('.rate-btn').forEach(function(x){x.classList.remove('sel')});
    root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x.dataset.t==='idea')});
    if(onDone)onDone(it);
