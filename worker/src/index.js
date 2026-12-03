@@ -469,6 +469,7 @@ async function handle(request, env) {
     if (!confirmationEmail || confirmationEmail !== String(user.email).toLowerCase())
       return response({ error: "Confirmation email does not match the account" }, 400, cors);
     await env.DB.batch([
+      env.DB.prepare("DELETE FROM feedback_idempotency WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
       env.DB.prepare("DELETE FROM feedback WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
       env.DB.prepare("DELETE FROM projects WHERE owner_user_id = ?").bind(user.user_id),
       env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.user_id),
