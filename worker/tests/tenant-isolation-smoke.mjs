@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const base = process.env.VF_TEST_BASE_URL || "http://127.0.0.1:8787";
+const origin = "https://vibefeedback.pages.dev";
+
+async function request(path, options = {}) {
+  return fetch(base + path, {
+    ...options,
+    headers: {
+      Origin: origin,
+      "CF-Connecting-IP": "198.51.100.20",
+      ...(options.headers || {})
+    }
+  });
+}
+
+function cookiePair(response, name) {
+  const values = response.headers.getSetCookie();
+  const value = values.find(item => item.startsWith(name + "="));
+  assert.ok(value, `Expected ${name} cookie`);
+  return value.split(";", 1)[0];
+}
+
+function authCookies(response) {
+  const session = cookiePair(response, "__Host-vf_session");
+  const csrf = cookiePair(response, "vf_csrf");
+  return { cookie: session + "; " + csrf, csrf: csrf.split("=", 2)[1] };
+}
+
+async function createAccount(label) {
+  const email = `tenant-${label}-${randomUUID()}@example.com`;
+  const password = "VibeFeedback-Tenant-Test-2026!";
+  const response = await request("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password })
+  });
+  assert.equal(response.status, 201, `Registration for ${label} should succeed: ${await response.clone().text()}`);
+  const body = await response.json();
+  return { email, password, project: body.project, auth: authCookies(response) };
+}
+
+async function submitFeedback(account, text, ip) {
+  const response = await request("/api/feedback", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "CF-Connecting-IP": ip
+    },
+    body: JSON.stringify({
+      project_public_id: account.project.public_id,
+      type: "idea",
+      rating: 5,
+      text
+    })
+  });
+  assert.equal(response.status, 201, `Feedback for ${account.email} should be accepted: ${await response.clone().text()}`);
+  return response.json();
+}
+
+async function getProjectFeedback(account, projectId) {
+  return request(`/api/projects/${encodeURIComponent(projectId)}/feedback`, {
+    headers: { Cookie: account.auth.cookie }
+  });
+}
+
+async function deleteAccount(account) {
+  const response = await request("/api/auth/account", {
+    method: "DELETE",
+    headers: {
+      Cookie: account.auth.cookie,
+      "X-CSRF-Token": account.auth.csrf,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ confirmation_email: account.email })
+  });
+  assert.equal(response.status, 200, `Test account cleanup should succeed: ${await response.clone().text()}`);
+}
+
+const tenantA = await createAccount("a");
+const tenantB = await createAccount("b");
+
+try {
+  const feedbackA = await submitFeedback(
+    tenantA,
+    "Private feedback belonging only to tenant A",
+    "198.51.100.21"
+  );
+  const feedbackB = await submitFeedback(
+    tenantB,
+    "Private feedback belonging only to tenant B",
+    "198.51.100.22"
+  );
+
+  const ownA = await getProjectFeedback(tenantA, tenantA.project.id);
+  assert.equal(ownA.status, 200, "Tenant A should read its own project feedback");
+  const ownABody = await ownA.json();
+  assert.equal(ownABody.items.length, 1);
+  assert.equal(ownABody.items[0].id, feedbackA.id);
+  assert.equal(ownABody.items[0].text, "Private feedback belonging only to tenant A");
+
+  const ownB = await getProjectFeedback(tenantB, tenantB.project.id);
+  assert.equal(ownB.status, 200, "Tenant B should read its own project feedback");
+  const ownBBody = await ownB.json();
+  assert.equal(ownBBody.items.length, 1);
+  assert.equal(ownBBody.items[0].id, feedbackB.id);
+  assert.equal(ownBBody.items[0].text, "Private feedback belonging only to tenant B");
+
+  const crossRead = await getProjectFeedback(tenantA, tenantB.project.id);
+  assert.equal(crossRead.status, 404, "Tenant A must not read tenant B's project");
+
+  const crossUpdate = await request(
+    `/api/projects/${encodeURIComponent(tenantB.project.id)}/feedback`,
+    {
+      method: "PATCH",
+      headers: {
+        Cookie: tenantA.auth.cookie,
+        "X-CSRF-Token": tenantA.auth.csrf,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        id: feedbackB.id,
+        status: "done",
+        priority: "p0",
+        tags: ["unauthorized"]
+      })
+    }
+  );
+  assert.equal(crossUpdate.status, 404, "Tenant A must not update tenant B's feedback");
+
+  const exportA = await request("/api/auth/export", {
+    headers: { Cookie: tenantA.auth.cookie }
+  });
+  assert.equal(exportA.status, 200);
+  const exportABody = await exportA.json();
+  assert.equal(exportABody.projects.length, 1);
+  assert.equal(exportABody.feedback.length, 1);
+  assert.equal(exportABody.feedback[0].id, feedbackA.id);
+  assert.ok(
+    !JSON.stringify(exportABody).includes("Private feedback belonging only to tenant B"),
+    "Tenant A's export must not contain tenant B's feedback"
+  );
+
+  const exportB = await request("/api/auth/export", {
+    headers: { Cookie: tenantB.auth.cookie }
+  });
+  assert.equal(exportB.status, 200);
+  const exportBBody = await exportB.json();
+  assert.equal(exportBBody.projects.length, 1);
+  assert.equal(exportBBody.feedback.length, 1);
+  assert.equal(exportBBody.feedback[0].id, feedbackB.id);
+  assert.ok(
+    !JSON.stringify(exportBBody).includes("Private feedback belonging only to tenant A"),
+    "Tenant B's export must not contain tenant A's feedback"
+  );
+} finally {
+  await deleteAccount(tenantA);
+  await deleteAccount(tenantB);
+}
+
+console.log("Tenant isolation test passed: cross-account project reads and feedback updates are denied; account exports contain only each owner's data.");
