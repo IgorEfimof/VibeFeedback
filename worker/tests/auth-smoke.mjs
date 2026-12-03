@@ -33,7 +33,7 @@ function authCookies(response) {
   assert.match(sessionHeader, /HttpOnly/i);
   assert.match(sessionHeader, /Secure/i);
   assert.match(sessionHeader, /SameSite=Lax/i);
-  assert.match(sessionHeader, /Path=\//i);
+  assert.match(sessionHeader, /Path=\\//i);
   assert.match(csrfHeader, /Secure/i);
   assert.match(csrfHeader, /SameSite=Strict/i);
   return { cookie: session + "; " + csrf, csrf: csrf.split("=", 2)[1] };
@@ -123,10 +123,11 @@ const firstSubmission = await request("/api/feedback", {
 assert.equal(firstSubmission.status, 201);
 const firstSubmissionBody = await firstSubmission.json();
 
-// The preview/local Worker intentionally has no R2 binding yet. The API must
-// fail closed instead of claiming that an image was saved when storage is absent.
+// Use a valid PNG signature so this test reaches the missing-storage guard.
+// The Worker runs without a remote R2 binding in this smoke-test environment.
 const attachmentForm = new FormData();
-attachmentForm.append("files", new Blob(["not uploaded without storage"], { type: "image/png" }), "preview.png");
+const pngSignature = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+attachmentForm.append("files", new Blob([pngSignature], { type: "image/png" }), "preview.png");
 const unavailableAttachment = await request(
   "/api/feedback/" + encodeURIComponent(firstSubmissionBody.id) +
   "/attachments?project_public_id=" + encodeURIComponent(meBody.projects[0].public_id),
@@ -178,7 +179,7 @@ const accountExport = await request("/api/auth/export", {
   headers: { Cookie: loginAuth.cookie }
 });
 assert.equal(accountExport.status, 200, "Authenticated account export should succeed");
-assert.match(accountExport.headers.get("content-disposition") || "", /attachment.*vibefeedback-account-export\.json/i);
+assert.match(accountExport.headers.get("content-disposition") || "", /attachment.*vibefeedback-account-export\\.json/i);
 assert.equal(accountExport.headers.get("cache-control"), "no-store");
 const exportBody = await accountExport.json();
 assert.equal(exportBody.format, "vibefeedback-account-export");
