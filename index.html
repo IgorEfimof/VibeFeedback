@@ -693,7 +693,8 @@ function initWidget(){
  document.getElementById('widget-body').innerHTML='<div id="w-form">'+formHTML('w')+'</div>';
  bindForm('w',function(it){
   document.getElementById('widget-body').innerHTML=
-   '<div class="thanks"><div class="t-ic">🎉</div><p><b>'+(it.synced?'Спасибо! Отзыв сохранён на сервере и в бэклоге.':'Отзыв сохранён только в этом браузере.')+'</b></p>'+(it.attachmentError?'<p class="tiny-note">Но изображения не сохранены: '+esc(it.attachmentError)+'</p>':'')+'+
+   '<div class="thanks"><div class="t-ic">🎉</div><p><b>'+(it.synced?'Спасибо! Отзыв сохранён на сервере и в бэклоге.':'Отзыв сохранён только в этом браузере.')+'</b></p>'+
+   (it.attachmentError?'<p class="tiny-note">Но изображения не сохранены: '+esc(it.attachmentError)+'</p>':'')+
    '<p class="tiny-note" style="margin-top:6px">Тип: '+TYPES[it.type].l+' · Приоритет: '+PRIORITY[it.priority].l+
    ((it.tags&&it.tags.length)?' · Теги: '+it.tags.map(esc).join(', '):'')+'</p>'+
    '<button class="btn primary" onclick="closeOverlay(\'widget-overlay\')">Закрыть</button></div>';
