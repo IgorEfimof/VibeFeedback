@@ -37,7 +37,7 @@ function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-CSRF-Token",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-CSRF-Token, Idempotency-Key",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -486,9 +486,6 @@ async function handle(request, env) {
 
 
   if (url.pathname === "/api/feedback" && request.method === "POST") {
-    if (await rateLimited(request, env, "feedback", 20, 600))
-      return response({ error: "Too many feedback submissions. Please try again later." }, 429, cors);
-
     const length = Number(request.headers.get("Content-Length") || 0);
     if (length > 20000) return response({ error: "Request is too large" }, 413, cors);
 
@@ -519,20 +516,72 @@ async function handle(request, env) {
       projectId = project.id;
     }
 
-    const id = crypto.randomUUID();
-    const createdAt = new Date().toISOString();
     const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
     const { tags, priority } = classify(type, rating, text);
+    const idempotencyKey = request.headers.get("Idempotency-Key") || "";
+
+    if (idempotencyKey && (idempotencyKey.length < 16 || idempotencyKey.length > 128 ||
+        !/^[A-Za-z0-9._~-]+$/.test(idempotencyKey))) {
+      return response({ error: "Invalid Idempotency-Key" }, 400, cors);
+    }
+
+    const normalizedPayload = JSON.stringify({ project_id: projectId, type, rating, text, email, page });
+    const payloadHash = await sha256(normalizedPayload);
+    const keyHash = idempotencyKey ? await sha256("feedback:" + idempotencyKey) : "";
+    const now = new Date();
+    const createdAt = now.toISOString();
+
+    // Return a prior result before rate limiting so safe retries do not consume the submission quota.
+    if (keyHash) {
+      const existing = await env.DB.prepare(
+        "SELECT payload_hash, response_json, expires_at FROM feedback_idempotency WHERE project_id = ? AND key_hash = ? LIMIT 1"
+      ).bind(projectId, keyHash).first();
+      if (existing && existing.expires_at > createdAt) {
+        if (existing.payload_hash !== payloadHash)
+          return response({ error: "Idempotency key was already used with a different submission." }, 409, cors);
+        let cached;
+        try { cached = JSON.parse(existing.response_json); }
+        catch { return response({ error: "Could not read saved submission result." }, 500, cors); }
+        return response(cached, 201, cors);
+      }
+    }
+
+    if (await rateLimited(request, env, "feedback", 20, 600))
+      return response({ error: "Too many feedback submissions. Please try again later." }, 429, cors);
+
+    const id = crypto.randomUUID();
+    const resultBody = { ok: true, id, created_at: createdAt, tags, priority };
 
     try {
-      await env.DB.prepare(
-        "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)"
-      ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt).run();
+      if (!keyHash) {
+        await env.DB.prepare(
+          "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)"
+        ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt).run();
+      } else {
+        const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM feedback_idempotency WHERE expires_at <= ?").bind(createdAt),
+          env.DB.prepare(
+            "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ? WHERE NOT EXISTS (SELECT 1 FROM feedback_idempotency WHERE project_id = ? AND key_hash = ?)"
+          ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt, projectId, keyHash),
+          env.DB.prepare(
+            "INSERT OR IGNORE INTO feedback_idempotency (project_id, key_hash, payload_hash, feedback_id, response_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+          ).bind(projectId, keyHash, payloadHash, id, JSON.stringify(resultBody), createdAt, expiresAt)
+        ]);
+        const stored = await env.DB.prepare(
+          "SELECT payload_hash, response_json FROM feedback_idempotency WHERE project_id = ? AND key_hash = ? LIMIT 1"
+        ).bind(projectId, keyHash).first();
+        if (!stored) throw new Error("Idempotency record was not stored");
+        if (stored.payload_hash !== payloadHash)
+          return response({ error: "Idempotency key was already used with a different submission." }, 409, cors);
+        return response(JSON.parse(stored.response_json), 201, cors);
+      }
     } catch (error) {
+      console.error("Feedback save failed:", error?.message || "unknown error");
       return response({ error: "Could not save feedback" }, 500, cors);
     }
 
-    return response({ ok: true, id, created_at: createdAt, tags, priority }, 201, cors);
+    return response(resultBody, 201, cors);
   }
 
   if (url.pathname === "/api/feedback" && request.method === "PATCH") {
