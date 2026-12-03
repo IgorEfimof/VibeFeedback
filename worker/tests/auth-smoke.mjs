@@ -33,7 +33,7 @@ function authCookies(response) {
   assert.match(sessionHeader, /HttpOnly/i);
   assert.match(sessionHeader, /Secure/i);
   assert.match(sessionHeader, /SameSite=Lax/i);
-  assert.match(sessionHeader, /Path=\\//i);
+  assert.match(sessionHeader, /Path=\//i);
   assert.match(csrfHeader, /Secure/i);
   assert.match(csrfHeader, /SameSite=Strict/i);
   return { cookie: session + "; " + csrf, csrf: csrf.split("=", 2)[1] };
