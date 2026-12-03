@@ -15,7 +15,7 @@ html[data-theme="light"] .rec-txt .t,html[data-theme="light"] .kcard .txt,html[d
 html[data-theme="light"] .empty-col{color:#64748b}
 html[data-theme="light"] .success{border-color:#a7f3d0;background:#ecfdf5;color:#065f46}
 html[data-theme="light"] #toast{background:#ffffff;color:#202938}
-.theme-toggle{flex:none;display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font:600 .85rem inherit;cursor:pointer;white-space:nowrap}
+.theme-toggle{flex:none;display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer;white-space:nowrap}
 .theme-toggle:hover{border-color:var(--acc)}
 @media(max-width:560px){.theme-toggle span{display:none}.theme-toggle{padding:8px 10px}}
 html{scroll-behavior:smooth}
@@ -1128,6 +1128,8 @@ function applyTheme(){
  if(!['dark','light','system'].includes(themeMode))themeMode='dark';
  const resolved=themeMode==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):themeMode;
  document.documentElement.dataset.theme=resolved;
+ const colorScheme=document.querySelector('meta[name="color-scheme"]');
+ if(colorScheme)colorScheme.content=resolved;
  const btn=document.getElementById('theme-toggle');
  if(btn){
   const icon=themeMode==='light'?'☀️':themeMode==='system'?'💻':'🌙';
