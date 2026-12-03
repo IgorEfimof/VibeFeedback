@@ -208,7 +208,10 @@ async function authRegister(request, env, cors) {
       ).bind(userId, email, toBase64(hash), toBase64(salt), PASSWORD_ITERATIONS, PASSWORD_VERSION, now, now),
       env.DB.prepare(
         "INSERT INTO projects (id, owner_user_id, name, public_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
-      ).bind(projectId, userId, "Мой первый проект", publicId, now, now)
+      ).bind(projectId, userId, "Мой первый проект", publicId, now, now),
+      env.DB.prepare(
+        "INSERT INTO project_members (project_id, user_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', ?)"
+      ).bind(projectId, userId, now)
     ]);
     const session = await issueSession(userId, env);
     const headers = appendCookies(new Headers(cors), [
@@ -326,13 +329,29 @@ async function listProjectFeedback(request, env, cors, projectId) {
   const url = new URL(request.url);
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 100)));
   const result = await env.DB.prepare(
-    "SELECT id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at FROM feedback WHERE project_id = ? ORDER BY created_at DESC LIMIT ?"
+    "SELECT f.id, f.project_id, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at, f.assignee_user_id, u.email AS assignee_email FROM feedback f LEFT JOIN users u ON u.id = f.assignee_user_id WHERE f.project_id = ? ORDER BY f.created_at DESC LIMIT ?"
   ).bind(access.project.id, limit).all();
   const items = (result.results || []).map(row => ({
     ...row,
     tags: (() => { try { return JSON.parse(row.tags_json || "[]"); } catch { return []; } })()
   }));
   return response({ ok: true, project: access.project, items }, 200, cors);
+}
+
+async function listProjectMembers(request, env, cors, projectId) {
+  const access = await requireOwnedProject(request, env, projectId, cors);
+  if (access.error) return access.error;
+  const result = await env.DB.prepare(
+    "SELECT pm.user_id, u.email, pm.role FROM project_members pm JOIN users u ON u.id = pm.user_id WHERE pm.project_id = ? AND pm.status = 'active' ORDER BY CASE pm.role WHEN 'owner' THEN 0 ELSE 1 END, u.email"
+  ).bind(access.project.id).all();
+  return response({
+    ok: true,
+    members: (result.results || []).map(member => ({
+      user_id: member.user_id,
+      email: member.email,
+      role: member.role
+    }))
+  }, 200, cors);
 }
 
 async function deleteProjectFeedback(request, env, cors, projectId) {
@@ -371,12 +390,33 @@ async function updateProjectFeedback(request, env, cors, projectId) {
     return response({ error: "Invalid tags" }, 400, cors);
   }
   const cleanTags = tags.map(tag => tag.trim());
-  const result = await env.DB.prepare(
-    "UPDATE feedback SET status = ?, priority = ?, tags_json = ? WHERE id = ? AND project_id = ?"
-  ).bind(status, priority, JSON.stringify(cleanTags), id, access.project.id).run();
+  let assigneeUserId;
+  const hasAssignee = Object.prototype.hasOwnProperty.call(body, "assignee_user_id");
+  if (hasAssignee) {
+    assigneeUserId = body.assignee_user_id === null || body.assignee_user_id === ""
+      ? null : (typeof body.assignee_user_id === "string" ? body.assignee_user_id.trim() : "");
+    if (assigneeUserId !== null) {
+      if (!assigneeUserId || assigneeUserId.length > 100)
+        return response({ error: "Invalid assignee" }, 400, cors);
+      const membership = await env.DB.prepare(
+        "SELECT 1 AS allowed FROM project_members WHERE project_id = ? AND user_id = ? AND status = 'active' LIMIT 1"
+      ).bind(access.project.id, assigneeUserId).first();
+      if (!membership) return response({ error: "Ответственный должен быть участником этого проекта." }, 400, cors);
+    }
+  }
+  const result = hasAssignee
+    ? await env.DB.prepare(
+        "UPDATE feedback SET status = ?, priority = ?, tags_json = ?, assignee_user_id = ? WHERE id = ? AND project_id = ?"
+      ).bind(status, priority, JSON.stringify(cleanTags), assigneeUserId, id, access.project.id).run()
+    : await env.DB.prepare(
+        "UPDATE feedback SET status = ?, priority = ?, tags_json = ? WHERE id = ? AND project_id = ?"
+      ).bind(status, priority, JSON.stringify(cleanTags), id, access.project.id).run();
   if (!result.meta || result.meta.changes < 1)
     return response({ error: "Feedback not found in this project" }, 404, cors);
-  return response({ ok: true, id, status, priority, tags: cleanTags }, 200, cors);
+  return response({
+    ok: true, id, status, priority, tags: cleanTags,
+    ...(hasAssignee ? { assignee_user_id: assigneeUserId } : {})
+  }, 200, cors);
 }
 
 function classify(type, rating, text) {
@@ -495,6 +535,10 @@ async function handle(request, env) {
     const headers = appendCookies(new Headers(cors), [sessionCookie("", 0), csrfCookie("", 0)]);
     return response({ ok: true, account_deleted: true }, 200, headers);
   }
+
+  const projectMembersMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/members$/);
+  if (projectMembersMatch && request.method === "GET")
+    return listProjectMembers(request, env, cors, decodeURIComponent(projectMembersMatch[1]));
 
   const projectFeedbackMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/feedback$/);
   if (projectFeedbackMatch && request.method === "GET")

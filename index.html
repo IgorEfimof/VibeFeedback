@@ -315,15 +315,15 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
         <select id="f-type">
           <option value="all">Все типы</option>
           <option value="idea">💡 Идеи</option>
-          <option value="bug">🐛 Баги</option>
+          <option value="bug">⚠️ Ошибки</option>
           <option value="praise">❤️ Похвалы</option>
           <option value="question">❓ Вопросы</option>
         </select>
         <select id="f-priority">
           <option value="all">Любой приоритет</option>
-          <option value="p0">P0 · критично</option>
+          <option value="p0">P0 · критичный</option>
           <option value="p1">P1 · высокий</option>
-          <option value="p2">P2 · средний</option>
+          <option value="p2">P2 · обычный</option>
           <option value="p3">P3 · низкий</option>
         </select>
         <div class="toolbar-actions">
@@ -334,6 +334,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
           <button class="btn sm danger" onclick="clearAll()" title="Удалить все данные">🗑</button>
         </div>
       </div>
+      <p class="tiny-note" style="margin-top:9px">Приоритет помогает выбрать очередность работы: P0 — проверить первым, P1 — в ближайшее время, P2 — обычная очередь, P3 — можно отложить. Приоритет можно изменить в карточке.</p>
     </div>
     <div class="kanban-scroll">
       <div class="kanban">
@@ -366,7 +367,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
       <h3 class="card-title">Быстрый старт: собрать первый отзыв</h3>
       <ol class="steps">
         <li>Вкладка «Демо-продукт» — тестовая страница, где виджет уже «встроен в продукт». Нажмите кнопку 💬 «Отзыв» в правом нижнем углу экрана.</li>
-        <li>В открывшемся виджете выберите оценку (эмодзи от 😡 до 😍), тип отзыва (идея / баг / похвала / вопрос) и напишите текст. Нажмите «Отправить отзыв → в бэклог».</li>
+        <li>В открывшемся виджете выберите оценку (эмодзи от 😡 до 😍), тип обращения (идея / ошибка / похвала / вопрос) и напишите текст. Нажмите «Отправить отзыв → в бэклог».</li>
         <li>Откройте вкладку «Бэклог»: ваш отзыв уже карточкой в колонке «Новые», теги и приоритет P0–P3 проставлены автоматически (баг с низкой оценкой получает P0).</li>
         <li>Перетащите карточку мышью в «В работе» или «Готово». На телефоне: коснитесь карточки и смените статус в поле «Статус».</li>
         <li>Вкладка «Дашборд» сама считает метрики: среднюю оценку, долю положительных оценок (4–5), динамику за 14 дней и топ-темы отзывов.</li>
@@ -397,8 +398,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
     <div class="toolbar-actions">
       <a class="btn" href="https://t.me/IgEfR" target="_blank" rel="noopener noreferrer">✈️ Telegram</a>
       <a class="btn" href="mailto:rromanov2023@gmail.com">✉️ Email</a>
-      <details class="phone-reveal">
-        <summary class="btn">📞 Показать телефон</summary>
+      <details class="phone-reveal">        <summary class="btn">📞 Показать телефон</summary>
         <a class="btn" href="tel:+79605120071">+7 (960) 512-00-71</a>
       </details>
     </div>
@@ -435,19 +435,28 @@ const API_BASE=location.hostname.endsWith('.github.io')?'https://vibefeedback-ap
 const URL_PROJECT_PUBLIC_ID=new URLSearchParams(location.search).get('project')||'';
 const TYPES={
  idea:{l:'Идея',i:'💡',c:'#a855f7'},
- bug:{l:'Баг',i:'🐛',c:'#ef4444'},
+ bug:{l:'Ошибка',i:'⚠️',c:'#ef4444'},
  praise:{l:'Похвала',i:'❤️',c:'#ec4899'},
  question:{l:'Вопрос',i:'❓',c:'#38bdf8'}
 };
+const TYPE_HELP={
+ idea:'Предложите новую функцию или улучшение.',
+ bug:'Сообщите, что работает неправильно или мешает пользоваться продуктом.',
+ praise:'Расскажите, что вам понравилось.',
+ question:'Задайте вопрос о продукте или его возможностях.'
+};
 const STATUS={new:{l:'Новые'},progress:{l:'В работе'},done:{l:'Готово'},rejected:{l:'Отклонено'}};
-const PRIORITY={p0:{l:'P0 · критично',c:'#ef4444'},p1:{l:'P1 · высокий',c:'#f59e0b'},p2:{l:'P2 · средний',c:'#38bdf8'},p3:{l:'P3 · низкий',c:'#6b7280'}};
+const STATUS_HELP={new:'Новое обращение. Его ещё нужно прочитать и решить, что делать дальше.',progress:'Обращение взяли в работу: его изучают, проверяют или выполняют.',done:'Работа завершена: проблема решена или запрос выполнен.',rejected:'Решили не брать обращение в работу.'};
+const PRIORITY={p0:{l:'P0 · критично',c:'#ef4444'},p1:{l:'P1 · высокий',c:'#f59e0b'},p2:{l:'P2 · обычный',c:'#38bdf8'},p3:{l:'P3 · низкий',c:'#6b7280'}};
+const PRIORITY_HELP={p0:'Критичный: проверьте в первую очередь. Проблема может мешать пользоваться продуктом или затрагивать важную функцию.',p1:'Высокий: требует внимания в ближайшее время, хотя работа с продуктом обычно ещё возможна.',p2:'Обычный: важная задача без признаков срочности. Её можно включить в текущий план работ.',p3:'Низкий: срочности сейчас нет. Можно запланировать на будущее.'};
 const TAG_RULES=[
  [/(медленн|тормоз|грузит|загруз|производ|скорост|лаг)/i,'Производительность'],
  [/(дизайн|интерфейс|кнопк|верстк|ui|экран|шрифт|цвет|темн|тёмн|тему|тема)/i,'Интерфейс'],
  [/(цен|тариф|плат|оплат|дорог|подписк|бесплатн)/i,'Оплата'],
  [/(вход|логин|регистр|парол|авторизац|аккаунт|google)/i,'Авторизация'],
  [/(ошибк|падает|краш|не работает|баг|слома|пуст)/i,'Ошибки'],
- [/(экспорт|csv|выгрузк|импорт|backup|jira|интеграц)/i,'Интеграции'],
+ [/(экспорт|csv|выгрузк|импорт|backup)/i,'Импорт и экспорт'],
+ [/(интеграц|jira|trello|notion|telegram api|api)/i,'Интеграции'],
  [/(мобильн|телефон|iphone|айфон|android|приложен|офлайн|сети)/i,'Мобильные'],
  [/(уведомл|email|почт|пуш|письм|telegram|чат)/i,'Уведомления'],
  [/(отчет|отчёт|график|аналитик|метрик|burndown)/i,'Аналитика'],
@@ -460,6 +469,7 @@ let adminApiKey='';
 let serverMode=false;
 let accountState={user:null,projects:[],csrf:''};
 let personalMode=false,personalProjectId='',personalProjectName='';
+let projectMembers=[];
 let accountMode='login';
 let accountNotice='';
 let accountNoticeType='';
@@ -573,7 +583,7 @@ function formHTML(pfx){
  const rateBtns=rates.map(function(e,i){return '<button type="button" class="rate-btn" data-v="'+(i+1)+'" aria-label="Оценка '+(i+1)+'">'+e+'</button>'}).join('');
  const typeBtns=Object.keys(TYPES).map(function(k){return '<button type="button" class="type-btn'+(k==='idea'?' sel':'')+'" data-t="'+k+'">'+TYPES[k].i+' '+TYPES[k].l+'</button>'}).join('');
  return '<div class="field"><label>Как настроение после работы с продуктом?</label><div class="rate-row">'+rateBtns+'</div></div>'+
- '<div class="field"><label>Что это было?</label><div class="type-row">'+typeBtns+'</div></div>'+
+ '<div class="field"><label>С чем вы столкнулись?</label><div class="type-row">'+typeBtns+'</div><p class="tiny-note" id="'+pfx+'-type-help" style="margin-top:6px">'+TYPE_HELP.idea+'</p></div>'+
  '<div class="field"><label>Расскажите подробнее</label><textarea id="'+pfx+'-text" placeholder="Что понравилось, что сломалось, чего не хватает…"></textarea></div>'+
  '<div class="field"><label>Email — необязательно, ответим, если нужно</label><input type="email" id="'+pfx+'-email" placeholder="you@company.ru"></div>'+
  '<button type="button" class="btn primary wide go">Отправить отзыв → в бэклог</button>'+
@@ -586,7 +596,7 @@ function bindForm(pfx,onDone){
   const rb=e.target.closest('.rate-btn');
   if(rb){rating=+rb.dataset.v;root.querySelectorAll('.rate-btn').forEach(function(x,i){x.classList.toggle('sel',i<rating)});return}
   const tb=e.target.closest('.type-btn');
-  if(tb){type=tb.dataset.t;root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x===tb)})}
+  if(tb){type=tb.dataset.t;root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x===tb)});const help=document.getElementById(pfx+'-type-help');if(help)help.textContent=TYPE_HELP[type]||'';}
  });
  const submitButton=root.querySelector('.go');
  submitButton.addEventListener('click',async function(){
@@ -606,6 +616,7 @@ function bindForm(pfx,onDone){
    document.getElementById(pfx+'-email').value='';
    root.querySelectorAll('.rate-btn').forEach(function(x){x.classList.remove('sel')});
    root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x.dataset.t==='idea')});
+   const typeHelp=document.getElementById(pfx+'-type-help');if(typeHelp)typeHelp.textContent=TYPE_HELP.idea;
    if(onDone)onDone(it);
   }finally{
    submitButton.disabled=false;
@@ -789,8 +800,7 @@ async function exportAccountData(){
   document.body.appendChild(link);link.click();link.remove();
   setTimeout(function(){URL.revokeObjectURL(url)},2000);
   accountNotice='Экспорт готов. JSON-файл содержит данные аккаунта, проекты и отзывы.';accountNoticeType='ok';
-  renderAccount();
- }catch(error){
+  renderAccount(); }catch(error){
   accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
  }
 }
@@ -849,10 +859,14 @@ function initAccount(){
 async function loadPersonalBacklog(projectId,projectName){
  if(!accountState.user){toast('Сначала войдите в аккаунт.');return}
  try{
+  const membersResponse=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/members',{method:'GET',credentials:'same-origin',cache:'no-store'});
+  const membersResult=await membersResponse.json().catch(function(){return {}});
+  if(!membersResponse.ok||!membersResult.ok)throw new Error(membersResult.error||'Не удалось загрузить участников проекта');
+  projectMembers=Array.isArray(membersResult.members)?membersResult.members:[];
   const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback?limit=500',{method:'GET',credentials:'same-origin',cache:'no-store'});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить личный бэклог');
-  state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2'}});
+  state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2',assigneeUserId:row.assignee_user_id||'',assigneeEmail:row.assignee_email||''}});
   personalMode=true;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Личный бэклог загружен: '+state.items.length+' отзывов');
  }catch(error){toast('Ошибка загрузки: '+error.message)}
 }
@@ -953,7 +967,8 @@ function card(it){
  return '<div class="kcard" draggable="true" data-id="'+it.id+'" onclick="openDetail(\''+it.id+'\')">'+
   '<div class="kcard-top"><span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
   '<div class="txt">'+esc(cut(it.text,110))+'</div>'+tags+
-  '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l.split(' · ')[0]+'</span></div></div>';
+  (personalMode&&it.assigneeEmail?'<div class="tiny-note" style="margin:5px 0">Ответственный: '+esc(it.assigneeEmail)+'</div>':'')+
+  '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" title="'+esc(PRIORITY_HELP[it.priority||'p2'])+'" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l+'</span></div></div>';
 }
 async function setStatus(id,st){
  const it=state.items.find(function(x){return x.id===id});
@@ -972,6 +987,14 @@ async function setStatus(id,st){
  it.status=st;save();renderAll();
  toast('Карточка → «'+STATUS[st].l+'»');
 }
+function updatePriorityHelp(value){
+ const help=document.getElementById('d-priority-help');
+ if(help)help.textContent=PRIORITY_HELP[value]||'';
+}
+function updateStatusHelp(value){
+ const help=document.getElementById('d-status-help');
+ if(help)help.textContent=STATUS_HELP[value]||'';
+}
 function openDetail(id){
  const it=state.items.find(function(x){return x.id===id});
  if(!it)return;
@@ -985,8 +1008,9 @@ function openDetail(id){
   '<div class="d-text">'+esc(it.text)+'</div>'+
   '<div class="d-meta"><span>📅 '+fmtDate(it.ts)+'</span><span>📄 '+esc(it.page||'—')+'</span>'+(it.email?'<span>✉️ '+esc(it.email)+'</span>':'')+'</div>'+
   ((it.tags||[]).length?'<div class="tagline" style="margin-bottom:12px">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'')+
-  '<div class="field"><label>Статус</label><select id="d-status">'+stOpts+'</select></div>'+
-  '<div class="field"><label>Приоритет</label><select id="d-priority">'+prOpts+'</select></div>'+
+  '<div class="field"><label>Статус</label><select id="d-status" onchange="updateStatusHelp(this.value)">'+stOpts+'</select><p class="tiny-note" id="d-status-help" style="margin-top:6px">'+esc(STATUS_HELP[it.status||'new'])+'</p></div>'+
+  '<div class="field"><label>Приоритет</label><select id="d-priority" onchange="updatePriorityHelp(this.value)">'+prOpts+'</select><p class="tiny-note" id="d-priority-help" style="margin-top:6px">'+esc(PRIORITY_HELP[it.priority||'p2'])+'</p></div>'+
+  (personalMode?'<div class="field"><label>Ответственный</label><select id="d-assignee"><option value="">Не назначен</option>'+projectMembers.map(function(member){return '<option value="'+esc(member.user_id)+'"'+(member.user_id===(it.assigneeUserId||'')?' selected':'')+'>'+esc(member.email)+(member.role==='owner'?' · владелец':'')+'</option>'}).join('')+'</select><p class="tiny-note" style="margin-top:6px">Назначить можно только участника этого проекта. Сейчас в проекте: '+projectMembers.length+'. Приглашения новых участников будут добавлены отдельно.</p></div>':'')+
   '<div class="field"><label>Теги (через запятую)</label><input type="text" id="d-tags" value="'+esc((it.tags||[]).join(', '))+'"></div>'+
   '<div class="d-actions"><button class="btn primary" onclick="saveDetail(\''+it.id+'\')">Сохранить</button>'+
   (!serverMode?'<button class="btn danger" onclick="delItem(\''+it.id+'\')">🗑 Удалить</button>':'')+'</div>';
@@ -998,7 +1022,7 @@ async function saveDetail(id){
  const status=document.getElementById('d-status').value;
  const priority=document.getElementById('d-priority').value;
  const tags=document.getElementById('d-tags').value.split(',').map(function(s){return s.trim()}).filter(Boolean).slice(0,20);
- if(personalMode){try{const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({id:id,status:status,priority:priority,tags:tags})});const result=await response.json().catch(function(){return {}});if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось сохранить изменения');it.status=status;it.priority=priority;it.tags=tags;closeOverlay('detail-overlay');renderAll();toast('Изменения сохранены в личном бэклоге ✅')}catch(error){toast('Ошибка сохранения: '+error.message)}return}
+ if(personalMode){try{const assigneeSelect=document.getElementById('d-assignee');const assigneeUserId=assigneeSelect?assigneeSelect.value:null;const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({id:id,status:status,priority:priority,tags:tags,assignee_user_id:assigneeUserId||null})});const result=await response.json().catch(function(){return {}});if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось сохранить изменения');it.status=status;it.priority=priority;it.tags=tags;it.assigneeUserId=assigneeUserId||'';const assigned=projectMembers.find(function(member){return member.user_id===it.assigneeUserId});it.assigneeEmail=assigned?assigned.email:'';closeOverlay('detail-overlay');renderAll();toast('Изменения сохранены в личном бэклоге ✅')}catch(error){toast('Ошибка сохранения: '+error.message)}return}
  if(serverMode){
   if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
   try{
