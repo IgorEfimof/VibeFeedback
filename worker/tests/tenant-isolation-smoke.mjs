@@ -93,6 +93,19 @@ try {
     "198.51.100.22"
   );
 
+  const pngBytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 86, 70]);
+  const uploadForm = new FormData();
+  uploadForm.append("files", new Blob([pngBytes], { type: "image/png" }), "private.png");
+  const upload = await request(
+    "/api/feedback/" + encodeURIComponent(feedbackA.id) +
+    "/attachments?project_public_id=" + encodeURIComponent(tenantA.project.public_id),
+    { method: "POST", body: uploadForm }
+  );
+  assert.equal(upload.status, 201, "Valid image upload should succeed with local R2");
+  const uploadBody = await upload.json();
+  assert.equal(uploadBody.attachments.length, 1);
+  const attachmentId = uploadBody.attachments[0].id;
+
   const ownA = await getProjectFeedback(tenantA, tenantA.project.id);
   assert.equal(ownA.status, 200, "Tenant A should read its own project feedback");
   const ownABody = await ownA.json();
