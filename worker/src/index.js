@@ -328,9 +328,23 @@ async function listProjectFeedback(request, env, cors, projectId) {
   const result = await env.DB.prepare(
     "SELECT id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at FROM feedback WHERE project_id = ? ORDER BY created_at DESC LIMIT ?"
   ).bind(access.project.id, limit).all();
+  const attachmentResult = await env.DB.prepare(
+    "SELECT id, feedback_id, content_type, byte_size, created_at FROM feedback_attachments WHERE project_id = ? ORDER BY created_at ASC"
+  ).bind(access.project.id).all();
+  const attachmentMap = new Map();
+  for (const attachment of attachmentResult.results || []) {
+    if (!attachmentMap.has(attachment.feedback_id)) attachmentMap.set(attachment.feedback_id, []);
+    attachmentMap.get(attachment.feedback_id).push({
+      id: attachment.id,
+      content_type: attachment.content_type,
+      byte_size: attachment.byte_size,
+      created_at: attachment.created_at
+    });
+  }
   const items = (result.results || []).map(row => ({
     ...row,
-    tags: (() => { try { return JSON.parse(row.tags_json || "[]"); } catch { return []; } })()
+    tags: (() => { try { return JSON.parse(row.tags_json || "[]"); } catch { return []; } })(),
+    attachments: attachmentMap.get(row.id) || []
   }));
   return response({ ok: true, project: access.project, items }, 200, cors);
 }
@@ -344,12 +358,134 @@ async function deleteProjectFeedback(request, env, cors, projectId) {
   if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
   const id = typeof parsed.value.id === "string" ? parsed.value.id.trim() : "";
   if (!id || id.length > 100) return response({ error: "Invalid feedback id" }, 400, cors);
-  const result = await env.DB.prepare(
-    "DELETE FROM feedback WHERE id = ? AND project_id = ?"
-  ).bind(id, access.project.id).run();
-  if (!result.meta || result.meta.changes < 1)
+  const attachmentResult = await env.DB.prepare(
+    "SELECT id, storage_key FROM feedback_attachments WHERE feedback_id = ? AND project_id = ?"
+  ).bind(id, access.project.id).all();
+  const attachments = attachmentResult.results || [];
+  if (attachments.length && !env.ATTACHMENTS)
+    return response({ error: "Image storage is unavailable; feedback was not deleted." }, 503, cors);
+  if (attachments.length) {
+    try { await env.ATTACHMENTS.delete(attachments.map(item => item.storage_key)); }
+    catch { return response({ error: "Could not remove feedback attachments." }, 503, cors); }
+  }
+  const result = await env.DB.batch([
+    env.DB.prepare("DELETE FROM feedback_attachments WHERE feedback_id = ? AND project_id = ?").bind(id, access.project.id),
+    env.DB.prepare("DELETE FROM feedback WHERE id = ? AND project_id = ?").bind(id, access.project.id)
+  ]);
+  if (!result[1]?.meta || result[1].meta.changes < 1)
     return response({ error: "Feedback not found in this project" }, 404, cors);
   return response({ ok: true, id, deleted: true }, 200, cors);
+}
+
+export function sniffImageType(bytes) {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+    return "image/jpeg";
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 &&
+      bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d &&
+      bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a)
+    return "image/png";
+  if (bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8, 12)) === "WEBP")
+    return "image/webp";
+  return "";
+}
+
+async function uploadFeedbackAttachments(request, env, cors, feedbackId) {
+  if (!env.ATTACHMENTS)
+    return response({ error: "Image storage is not configured yet." }, 503, cors);
+  if (!requireBrowserOrigin(request, env))
+    return response({ error: "Origin is not allowed" }, 403, cors);
+  const contentLength = Number(request.headers.get("Content-Length") || 0);
+  if (contentLength > 16 * 1024 * 1024)
+    return response({ error: "Attachment request is too large" }, 413, cors);
+  if (await rateLimited(request, env, "feedback-attachments", 10, 600))
+    return response({ error: "Too many attachment uploads. Please try again later." }, 429, cors);
+
+  const projectPublicId = new URL(request.url).searchParams.get("project_public_id") || "";
+  if (!projectPublicId || projectPublicId.length > 100 || !feedbackId || feedbackId.length > 100)
+    return response({ error: "Invalid project or feedback identifier" }, 400, cors);
+  const feedback = await env.DB.prepare(
+    "SELECT f.id, f.project_id FROM feedback f JOIN projects p ON p.id = f.project_id WHERE f.id = ? AND p.public_id = ? AND p.archived_at IS NULL LIMIT 1"
+  ).bind(feedbackId, projectPublicId).first();
+  if (!feedback) return response({ error: "Feedback not found in this project" }, 404, cors);
+
+  let form;
+  try { form = await request.formData(); }
+  catch { return response({ error: "Invalid multipart upload" }, 400, cors); }
+  const files = form.getAll("files").filter(value => value instanceof File);
+  if (files.length < 1 || files.length > 3)
+    return response({ error: "Choose between 1 and 3 images" }, 400, cors);
+  if (files.some(file => file.size < 1 || file.size > 5 * 1024 * 1024))
+    return response({ error: "Each image must be no larger than 5 MB" }, 413, cors);
+  if (files.reduce((total, file) => total + file.size, 0) > 15 * 1024 * 1024)
+    return response({ error: "Total image size must not exceed 15 MB" }, 413, cors);
+  const existing = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM feedback_attachments WHERE feedback_id = ?"
+  ).bind(feedbackId).first();
+  if (Number(existing?.count || 0) + files.length > 3)
+    return response({ error: "A feedback item can have no more than 3 images" }, 400, cors);
+
+  const prepared = [];
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const contentType = sniffImageType(bytes);
+    if (!contentType || (file.type && file.type !== contentType))
+      return response({ error: "Only valid JPEG, PNG, and WebP images are accepted" }, 415, cors);
+    prepared.push({ bytes, contentType });
+  }
+
+  const stored = [];
+  try {
+    for (const item of prepared) {
+      const id = crypto.randomUUID();
+      const storageKey = feedback.project_id + "/" + feedbackId + "/" + id;
+      await env.ATTACHMENTS.put(storageKey, item.bytes, {
+        httpMetadata: { contentType: item.contentType, cacheControl: "private, no-store" }
+      });
+      stored.push({ id, storageKey, contentType: item.contentType, byteSize: item.bytes.byteLength });
+    }
+    const createdAt = new Date().toISOString();
+    await env.DB.batch(stored.map(item => env.DB.prepare(
+      "INSERT INTO feedback_attachments (id, project_id, feedback_id, storage_key, content_type, byte_size, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(item.id, feedback.project_id, feedbackId, item.storageKey, item.contentType, item.byteSize, createdAt)));
+  } catch (error) {
+    await Promise.all(stored.map(item => env.ATTACHMENTS.delete(item.storageKey).catch(() => {})));
+    console.error("Attachment upload failed:", error?.message || "unknown error");
+    return response({ error: "Could not save attachments" }, 500, cors);
+  }
+
+  return response({
+    ok: true,
+    attachments: stored.map(item => ({
+      id: item.id,
+      content_type: item.contentType,
+      byte_size: item.byteSize
+    }))
+  }, 201, cors);
+}
+
+async function getProjectFeedbackAttachment(request, env, cors, projectId, feedbackId, attachmentId) {
+  const access = await requireOwnedProject(request, env, projectId, cors);
+  if (access.error) return access.error;
+  if (!env.ATTACHMENTS)
+    return response({ error: "Image storage is not configured yet." }, 503, cors);
+  const row = await env.DB.prepare(
+    "SELECT a.storage_key, a.content_type FROM feedback_attachments a JOIN feedback f ON f.id = a.feedback_id AND f.project_id = a.project_id WHERE a.id = ? AND a.feedback_id = ? AND a.project_id = ? LIMIT 1"
+  ).bind(attachmentId, feedbackId, access.project.id).first();
+  if (!row) return response({ error: "Attachment not found" }, 404, cors);
+  const object = await env.ATTACHMENTS.get(row.storage_key);
+  if (!object) return response({ error: "Attachment not found" }, 404, cors);
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      ...cors,
+      "Content-Type": row.content_type,
+      "Content-Disposition": "inline",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
 }
 
 async function updateProjectFeedback(request, env, cors, projectId) {
@@ -485,7 +621,18 @@ async function handle(request, env) {
       ? parsed.value.confirmation_email.trim().toLowerCase() : "";
     if (!confirmationEmail || confirmationEmail !== String(user.email).toLowerCase())
       return response({ error: "Confirmation email does not match the account" }, 400, cors);
+    const attachmentRows = await env.DB.prepare(
+      "SELECT a.storage_key FROM feedback_attachments a JOIN projects p ON p.id = a.project_id WHERE p.owner_user_id = ?"
+    ).bind(user.user_id).all();
+    const attachmentKeys = (attachmentRows.results || []).map(item => item.storage_key);
+    if (attachmentKeys.length && !env.ATTACHMENTS)
+      return response({ error: "Image storage is unavailable; account was not deleted." }, 503, cors);
+    if (attachmentKeys.length) {
+      try { await env.ATTACHMENTS.delete(attachmentKeys); }
+      catch { return response({ error: "Could not remove account attachments." }, 503, cors); }
+    }
     await env.DB.batch([
+      env.DB.prepare("DELETE FROM feedback_attachments WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
       env.DB.prepare("DELETE FROM feedback_idempotency WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
       env.DB.prepare("DELETE FROM feedback WHERE project_id IN (SELECT id FROM projects WHERE owner_user_id = ?)").bind(user.user_id),
       env.DB.prepare("DELETE FROM projects WHERE owner_user_id = ?").bind(user.user_id),
@@ -495,6 +642,19 @@ async function handle(request, env) {
     const headers = appendCookies(new Headers(cors), [sessionCookie("", 0), csrfCookie("", 0)]);
     return response({ ok: true, account_deleted: true }, 200, headers);
   }
+
+  const attachmentReadMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/feedback\/([^/]+)\/attachments\/([^/]+)$/);
+  if (attachmentReadMatch && request.method === "GET")
+    return getProjectFeedbackAttachment(
+      request, env, cors,
+      decodeURIComponent(attachmentReadMatch[1]),
+      decodeURIComponent(attachmentReadMatch[2]),
+      decodeURIComponent(attachmentReadMatch[3])
+    );
+
+  const attachmentUploadMatch = url.pathname.match(/^\/api\/feedback\/([^/]+)\/attachments$/);
+  if (attachmentUploadMatch && request.method === "POST")
+    return uploadFeedbackAttachments(request, env, cors, decodeURIComponent(attachmentUploadMatch[1]));
 
   const projectFeedbackMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/feedback$/);
   if (projectFeedbackMatch && request.method === "GET")

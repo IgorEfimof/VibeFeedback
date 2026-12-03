@@ -123,6 +123,20 @@ const firstSubmission = await request("/api/feedback", {
 assert.equal(firstSubmission.status, 201);
 const firstSubmissionBody = await firstSubmission.json();
 
+// Use a valid PNG signature so this test reaches the missing-storage guard.
+// The Worker runs without a remote R2 binding in this smoke-test environment.
+const attachmentForm = new FormData();
+const pngSignature = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+attachmentForm.append("files", new Blob([pngSignature], { type: "image/png" }), "preview.png");
+const unavailableAttachment = await request(
+  "/api/feedback/" + encodeURIComponent(firstSubmissionBody.id) +
+  "/attachments?project_public_id=" + encodeURIComponent(meBody.projects[0].public_id),
+  { method: "POST", body: attachmentForm }
+);
+assert.equal(unavailableAttachment.status, 201, `Attachment upload should succeed with local R2: ${await unavailableAttachment.clone().text()}`);
+const unavailableAttachmentBody = await unavailableAttachment.json();
+assert.equal(unavailableAttachmentBody.attachments.length, 1, "The uploaded image should be recorded");
+
 const repeatedSubmission = await request("/api/feedback", {
   method: "POST",
   headers: { "Content-Type": "application/json", "Idempotency-Key": firstIdempotencyKey },

@@ -131,6 +131,14 @@ svg text{font-family:inherit}
 .form-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:14px;align-items:start}
 @media(max-width:820px){.form-grid{grid-template-columns:minmax(0,1fr)}}
 .field{margin-bottom:14px}
+.attachment-picker{display:block;width:100%;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font:inherit;font-size:.9rem}
+.attachment-help{margin-top:7px;color:var(--muted);font-size:.78rem}
+.attachment-preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:9px;margin-top:10px}
+.attachment-thumb{position:relative;min-width:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2)}
+.attachment-thumb img{display:block;width:100%;height:100px;object-fit:cover}
+.attachment-thumb span{display:block;padding:5px 7px;font-size:.72rem;color:var(--muted);overflow-wrap:anywhere}
+.attachment-remove{position:absolute;top:5px;right:5px;width:27px;height:27px;border:1px solid rgba(255,255,255,.35);border-radius:50%;background:rgba(15,23,42,.88);color:#fff;font-size:19px;line-height:1;cursor:pointer}
+
 .field label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px;font-weight:600}
 textarea,input[type=text],input[type=email],input[type=password],select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit;font-size:16px}
 textarea{min-height:96px;resize:vertical}
@@ -458,7 +466,7 @@ let state={items:[]};
 let adminApiKey='';
 let serverMode=false;
 let accountState={user:null,projects:[],csrf:''};
-let personalMode=false,personalProjectId='',personalProjectName='';
+let personalMode=false,personalProjectId='',personalProjectName='',personalProjectPublicId='';
 let accountMode='login';
 let accountNotice='';
 let accountNoticeType='';
@@ -530,11 +538,22 @@ function seed(){
 }
 
 /* ===== Добавление отзыва ===== */
+async function uploadFeedbackImages(projectPublicId,feedbackId,files){
+ if(!projectPublicId)throw new Error('Не найден код проекта для сохранения изображений.');
+ const form=new FormData();
+ files.forEach(function(file){form.append('files',file,file.name)});
+ const response=await fetch(API_BASE+'/api/feedback/'+encodeURIComponent(feedbackId)+'/attachments?project_public_id='+encodeURIComponent(projectPublicId),{
+  method:'POST',credentials:'same-origin',body:form
+ });
+ const result=await response.json().catch(function(){return {}});
+ if(!response.ok||!result.ok)throw new Error(result.error||('Ошибка загрузки изображений: '+response.status));
+ return Array.isArray(result.attachments)?result.attachments:[];
+}
 async function addFeedback(d){
- const localIt={id:uid(),ts:Date.now(),type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—',tags:autoTags(d.text),status:'new',priority:autoPriority(d.type,d.rating)};
+ const localIt={id:uid(),ts:Date.now(),type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—',tags:autoTags(d.text),status:'new',priority:autoPriority(d.type,d.rating),attachments:[]};
  let synced=false;
+ let projectPublicId=URL_PROJECT_PUBLIC_ID||(accountState.user&&accountState.projects[0]?accountState.projects[0].public_id:'');
  try{
-  const projectPublicId=URL_PROJECT_PUBLIC_ID||(accountState.user&&accountState.projects[0]?accountState.projects[0].public_id:'');
   const payload={type:d.type,rating:d.rating,text:d.text,email:d.email||'',page:d.page||'—'};if(projectPublicId)payload.project_public_id=projectPublicId;
   const payloadSignature=JSON.stringify(payload);
   let pendingKeys={};
@@ -556,13 +575,26 @@ async function addFeedback(d){
   try{localStorage.setItem('vf_pending_feedback_keys',JSON.stringify(pendingKeys))}catch(error){}
  }catch(error){
   console.warn('VibeFeedback server sync failed:',error);
+  localIt.syncError=error.message||'Не удалось сохранить отзыв на сервере.';
+ }
+ if(synced&&Array.isArray(d.images)&&d.images.length){
+  try{
+   localIt.attachments=await uploadFeedbackImages(projectPublicId,localIt.id,d.images);
+  }catch(error){
+   localIt.attachmentError=error.message||'Не удалось сохранить изображения.';
+   console.warn('VibeFeedback attachment upload failed:',error);
+  }
+ }else if(Array.isArray(d.images)&&d.images.length){
+  localIt.attachmentError='Отзыв не синхронизирован с сервером, поэтому изображения не сохранены.';
  }
  localIt.synced=synced;
  const previousLocal=localIt.idempotencyKey&&state.items.find(function(item){return item.idempotencyKey===localIt.idempotencyKey});
  if(previousLocal)Object.assign(previousLocal,localIt);
  else state.items.push(localIt);
  save();renderAll();
- toast(synced?'Спасибо! Отзыв сохранён на сервере и добавлен в бэклог ✅':'Отзыв сохранён только в этом браузере: сервер временно недоступен.');
+ if(!synced)toast('Отзыв сохранён только в этом браузере: сервер временно недоступен.');
+ else if(localIt.attachmentError)toast('Отзыв сохранён, но фото не загружено: '+localIt.attachmentError);
+ else toast(synced?'Спасибо! Отзыв сохранён на сервере и добавлен в бэклог ✅':'Отзыв сохранён.');
  return localIt;
 }
 
@@ -575,12 +607,53 @@ function formHTML(pfx){
  '<div class="field"><label>Что это было?</label><div class="type-row">'+typeBtns+'</div></div>'+
  '<div class="field"><label>Расскажите подробнее</label><textarea id="'+pfx+'-text" placeholder="Что понравилось, что сломалось, чего не хватает…"></textarea></div>'+
  '<div class="field"><label>Email — необязательно, ответим, если нужно</label><input type="email" id="'+pfx+'-email" placeholder="you@company.ru"></div>'+
+ '<div class="field"><label for="'+pfx+'-images">Скриншоты или фотографии (до 3 файлов)</label><input class="attachment-picker" type="file" id="'+pfx+'-images" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="'+pfx+'-images-help">'+
+ '<p class="attachment-help" id="'+pfx+'-images-help">JPEG, PNG или WebP · до 5 МБ на файл. Выбранные изображения отправляются вместе с отзывом. Если серверное хранилище ещё не подключено, приложение сообщит об этом.</p>'+
+ '<div class="attachment-preview" id="'+pfx+'-images-preview" aria-live="polite"></div></div>'+
  '<button type="button" class="btn primary wide go">Отправить отзыв → в бэклог</button>'+
  '<p class="tiny-note" style="margin-top:10px">Отзыв автоматически получит теги и приоритет и появится в разделе «Бэклог».</p>';
 }
 function bindForm(pfx,onDone){
  let rating=0,type='idea';
  const root=document.getElementById(pfx+'-form');
+ const imageInput=root.querySelector('#'+pfx+'-images');
+ const imagePreview=root.querySelector('#'+pfx+'-images-preview');
+ let selectedImages=[];
+ let previewUrls=[];
+ function renderImagePreview(){
+  previewUrls.forEach(function(url){URL.revokeObjectURL(url)});
+  previewUrls=[];
+  imagePreview.replaceChildren();
+  selectedImages.forEach(function(file,index){
+   const url=URL.createObjectURL(file);previewUrls.push(url);
+   const card=document.createElement('div');card.className='attachment-thumb';
+   const image=document.createElement('img');image.src=url;image.alt='Предпросмотр: '+file.name;
+   const name=document.createElement('span');name.textContent=file.name;
+   const remove=document.createElement('button');remove.type='button';remove.className='attachment-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить файл '+file.name);
+   remove.addEventListener('click',function(){
+    selectedImages.splice(index,1);
+    renderImagePreview();
+   });
+   card.append(image, name, remove);imagePreview.append(card);
+  });
+ }
+ imageInput.addEventListener('change',function(){
+  const files=Array.from(imageInput.files||[]);
+  if(files.length>3){toast('Можно выбрать не более трёх изображений.');}
+  const accepted=[];
+  for(const file of files.slice(0,3)){
+   if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
+    toast('Файл «'+file.name+'» пропущен: разрешены только JPEG, PNG и WebP.');continue;
+   }
+   if(file.size>5*1024*1024){
+    toast('Файл «'+file.name+'» больше 5 МБ и не добавлен.');continue;
+   }
+   accepted.push(file);
+  }
+  selectedImages=accepted;
+  imageInput.value='';
+  renderImagePreview();
+ });
  root.addEventListener('click',function(e){
   const rb=e.target.closest('.rate-btn');
   if(rb){rating=+rb.dataset.v;root.querySelectorAll('.rate-btn').forEach(function(x,i){x.classList.toggle('sel',i<rating)});return}
@@ -599,10 +672,13 @@ function bindForm(pfx,onDone){
   submitButton.textContent='Отправляем…';
   submitButton.setAttribute('aria-busy','true');
   try{
-   const it=await addFeedback({type:type,rating:rating||null,text:text,email:email,page:pageLabel()});
+   const it=await addFeedback({type:type,rating:rating||null,text:text,email:email,page:pageLabel(),images:selectedImages.slice()});
    rating=0;type='idea';
    document.getElementById(pfx+'-text').value='';
    document.getElementById(pfx+'-email').value='';
+   selectedImages=[];
+   imageInput.value='';
+   renderImagePreview();
    root.querySelectorAll('.rate-btn').forEach(function(x){x.classList.remove('sel')});
    root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x.dataset.t==='idea')});
    if(onDone)onDone(it);
@@ -618,6 +694,7 @@ function initWidget(){
  bindForm('w',function(it){
   document.getElementById('widget-body').innerHTML=
    '<div class="thanks"><div class="t-ic">🎉</div><p><b>'+(it.synced?'Спасибо! Отзыв сохранён на сервере и в бэклоге.':'Отзыв сохранён только в этом браузере.')+'</b></p>'+
+   (it.attachmentError?'<p class="tiny-note">Но изображения не сохранены: '+esc(it.attachmentError)+'</p>':'')+
    '<p class="tiny-note" style="margin-top:6px">Тип: '+TYPES[it.type].l+' · Приоритет: '+PRIORITY[it.priority].l+
    ((it.tags&&it.tags.length)?' · Теги: '+it.tags.map(esc).join(', '):'')+'</p>'+
    '<button class="btn primary" onclick="closeOverlay(\'widget-overlay\')">Закрыть</button></div>';
@@ -851,9 +928,37 @@ async function loadPersonalBacklog(projectId,projectName){
   const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback?limit=500',{method:'GET',credentials:'same-origin',cache:'no-store'});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить личный бэклог');
-  state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2'}});
+  const project=accountState.projects.find(function(item){return String(item.id)===String(projectId)});
+  personalProjectPublicId=project&&project.public_id?project.public_id:'';
+  state.items=(result.items||[]).map(function(row){
+   const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];
+   if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}
+   return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2',attachments:Array.isArray(row.attachments)?row.attachments:[]};
+  });
   personalMode=true;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Личный бэклог загружен: '+state.items.length+' отзывов');
  }catch(error){toast('Ошибка загрузки: '+error.message)}
+}
+function feedbackAttachmentUrl(feedbackId,attachmentId){
+ return API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback/'+encodeURIComponent(feedbackId)+'/attachments/'+encodeURIComponent(attachmentId);
+}
+async function uploadBacklogAttachments(feedbackId,input){
+ const it=state.items.find(function(item){return item.id===feedbackId});
+ const files=Array.from(input&&input.files||[]);
+ if(!it||!personalMode||!personalProjectPublicId){toast('Сначала откройте личный бэклог проекта.');return}
+ if(!files.length)return;
+ if(files.length>3||(it.attachments||[]).length+files.length>3){toast('К одному отзыву можно прикрепить не более трёх изображений.');input.value='';return}
+ for(const file of files){
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){toast('Разрешены только JPEG, PNG и WebP.');input.value='';return}
+  if(file.size<1||file.size>5*1024*1024){toast('Размер каждого изображения не должен превышать 5 МБ.');input.value='';return}
+ }
+ const button=input.closest('.field')&&input.closest('.field').querySelector('button');
+ if(button){button.disabled=true;button.textContent='Загружаем…'}
+ try{
+  const attachments=await uploadFeedbackImages(personalProjectPublicId,feedbackId,files);
+  it.attachments=(it.attachments||[]).concat(attachments);
+  renderAll();openDetail(feedbackId);toast('Изображения прикреплены к отзыву ✅');
+ }catch(error){toast('Не удалось прикрепить фото: '+error.message)}
+ finally{if(input){input.value=''}if(button){button.disabled=false;button.textContent='Прикрепить фото'}}
 }
 
 /* ===== Дашборд ===== */
@@ -949,10 +1054,12 @@ function card(it){
  const P=PRIORITY[it.priority||'p2'];
  const stars=it.rating?'<span class="stars small">'+'★'.repeat(it.rating)+'</span>':'';
  const tags=(it.tags||[]).length?'<div class="tagline">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'';
+ const attachmentCount=Array.isArray(it.attachments)?it.attachments.length:0;
+ const attachmentBadge=attachmentCount?'<span class="tiny-note">📷 '+attachmentCount+'</span>':'';
  return '<div class="kcard" draggable="true" data-id="'+it.id+'" onclick="openDetail(\''+it.id+'\')">'+
   '<div class="kcard-top"><span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
   '<div class="txt">'+esc(cut(it.text,110))+'</div>'+tags+
-  '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l.split(' · ')[0]+'</span></div></div>';
+  '<div class="kmeta"><span>'+fmtDate(it.ts)+' '+attachmentBadge+'</span><span class="spill" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l.split(' · ')[0]+'</span></div></div>';
 }
 async function setStatus(id,st){
  const it=state.items.find(function(x){return x.id===id});
@@ -982,6 +1089,8 @@ function openDetail(id){
   '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">'+
   '<span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
   '<div class="d-text">'+esc(it.text)+'</div>'+
+  ((personalMode&&Array.isArray(it.attachments)&&it.attachments.length)?'<div class="attachment-preview" style="margin:12px 0">'+it.attachments.map(function(a){return '<a class="attachment-thumb" href="'+esc(feedbackAttachmentUrl(it.id,a.id))+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(feedbackAttachmentUrl(it.id,a.id))+'" alt="Прикреплённое изображение" loading="lazy"><span>📷 '+Math.max(1,Math.round((a.byte_size||0)/1024))+' КБ</span></a>'}).join('')+'</div>':'')+
+  (personalMode&&((it.attachments||[]).length<3)?'<div class="field"><label for="d-attachments">Прикрепить фотографии к этому отзыву</label><input class="attachment-picker" type="file" id="d-attachments" accept="image/jpeg,image/png,image/webp" multiple onchange="uploadBacklogAttachments(\''+esc(it.id)+'\',this)"><p class="attachment-help">JPEG, PNG или WebP · до 5 МБ на файл · всего не более 3 изображений.</p></div>':'')+
   '<div class="d-meta"><span>📅 '+fmtDate(it.ts)+'</span><span>📄 '+esc(it.page||'—')+'</span>'+(it.email?'<span>✉️ '+esc(it.email)+'</span>':'')+'</div>'+
   ((it.tags||[]).length?'<div class="tagline" style="margin-bottom:12px">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'')+
   '<div class="field"><label>Статус</label><select id="d-status">'+stOpts+'</select></div>'+
