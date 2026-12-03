@@ -208,7 +208,10 @@ async function authRegister(request, env, cors) {
       ).bind(userId, email, toBase64(hash), toBase64(salt), PASSWORD_ITERATIONS, PASSWORD_VERSION, now, now),
       env.DB.prepare(
         "INSERT INTO projects (id, owner_user_id, name, public_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
-      ).bind(projectId, userId, "Мой первый проект", publicId, now, now)
+      ).bind(projectId, userId, "Мой первый проект", publicId, now, now),
+      env.DB.prepare(
+        "INSERT INTO project_members (project_id, user_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', ?)"
+      ).bind(projectId, userId, now)
     ]);
     const session = await issueSession(userId, env);
     const headers = appendCookies(new Headers(cors), [
