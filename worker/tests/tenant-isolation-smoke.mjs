@@ -107,6 +107,22 @@ try {
   assert.equal(ownBBody.items[0].id, feedbackB.id);
   assert.equal(ownBBody.items[0].text, "Private feedback belonging only to tenant B");
 
+  // Attachment downloads must enforce project ownership before touching object storage.
+  const attachmentPath =
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/feedback/${encodeURIComponent(feedbackA.id)}/attachments/${randomUUID()}`;
+  const anonymousAttachmentRead = await request(attachmentPath);
+  assert.equal(anonymousAttachmentRead.status, 401, "Anonymous users must not read private feedback attachments");
+
+  const crossTenantAttachmentRead = await request(attachmentPath, {
+    headers: { Cookie: tenantB.auth.cookie }
+  });
+  assert.equal(crossTenantAttachmentRead.status, 404, "Another tenant must not read this project's attachments");
+
+  const ownerAttachmentReadWithoutStorage = await request(attachmentPath, {
+    headers: { Cookie: tenantA.auth.cookie }
+  });
+  assert.equal(ownerAttachmentReadWithoutStorage.status, 503, "The owner reaches the storage check, which must fail closed until R2 is configured");
+
   const crossRead = await getProjectFeedback(tenantA, tenantB.project.id);
   assert.equal(crossRead.status, 404, "Tenant A must not read tenant B's project");
 
