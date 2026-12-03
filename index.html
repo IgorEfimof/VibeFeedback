@@ -35,6 +35,7 @@ p.sub{color:var(--muted);font-size:.95rem;margin-bottom:16px}
 .sec-row p.sub{margin-bottom:0}
 .tiny-note{font-size:.78rem;color:var(--muted)}
 /* buttons */
+.btn:disabled{opacity:.65;cursor:wait;transform:none}
 .btn{display:inline-flex;align-items:center;gap:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);padding:10px 16px;border-radius:12px;cursor:pointer;font-weight:600;font-size:.92rem;font-family:inherit;transition:border-color .15s,transform .15s}
 .btn:hover{border-color:var(--acc)}
 .btn.primary{background:linear-gradient(135deg,var(--acc),var(--acc2));border:none;color:#fff}
@@ -560,18 +561,30 @@ function bindForm(pfx,onDone){
   const tb=e.target.closest('.type-btn');
   if(tb){type=tb.dataset.t;root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x===tb)})}
  });
- root.querySelector('.go').addEventListener('click',async function(){
+ const submitButton=root.querySelector('.go');
+ submitButton.addEventListener('click',async function(){
+  if(submitButton.disabled)return;
   const text=document.getElementById(pfx+'-text').value.trim();
   if(text.length<3){toast('Расскажите чуть подробнее — хотя бы пару слов 🙂');return}
   const email=document.getElementById(pfx+'-email').value.trim();
   if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){toast('Проверьте адрес электронной почты.');document.getElementById(pfx+'-email').focus();return}
-  const it=await addFeedback({type:type,rating:rating||null,text:text,email:email,page:pageLabel()});
-  rating=0;type='idea';
-  document.getElementById(pfx+'-text').value='';
-  document.getElementById(pfx+'-email').value='';
-  root.querySelectorAll('.rate-btn').forEach(function(x){x.classList.remove('sel')});
-  root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x.dataset.t==='idea')});
-  if(onDone)onDone(it);
+  const originalLabel=submitButton.textContent;
+  submitButton.disabled=true;
+  submitButton.textContent='Отправляем…';
+  submitButton.setAttribute('aria-busy','true');
+  try{
+   const it=await addFeedback({type:type,rating:rating||null,text:text,email:email,page:pageLabel()});
+   rating=0;type='idea';
+   document.getElementById(pfx+'-text').value='';
+   document.getElementById(pfx+'-email').value='';
+   root.querySelectorAll('.rate-btn').forEach(function(x){x.classList.remove('sel')});
+   root.querySelectorAll('.type-btn').forEach(function(x){x.classList.toggle('sel',x.dataset.t==='idea')});
+   if(onDone)onDone(it);
+  }finally{
+   submitButton.disabled=false;
+   submitButton.textContent=originalLabel;
+   submitButton.removeAttribute('aria-busy');
+  }
  });
 }
 function initWidget(){
