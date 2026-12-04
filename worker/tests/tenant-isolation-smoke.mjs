@@ -195,6 +195,65 @@ try {
   );
   assert.equal(crossDelete.status, 404, "Tenant A must not delete tenant B's feedback");
 
+  const createInvite = await request(
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/invitations`,
+    {
+      method: "POST",
+      headers: {
+        Cookie: tenantA.auth.cookie,
+        "X-CSRF-Token": tenantA.auth.csrf,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({})
+    }
+  );
+  assert.equal(createInvite.status, 201, `Project owner should create an invitation: ${await createInvite.clone().text()}`);
+  const inviteBody = await createInvite.json();
+  assert.ok(inviteBody.invite_url.includes("?invite="), "Invitation URL should contain a secret token");
+  assert.ok(inviteBody.expires_at, "Invitation should have an expiry timestamp");
+
+  const acceptInvite = await request("/api/invitations/accept", {
+    method: "POST",
+    headers: {
+      Cookie: tenantB.auth.cookie,
+      "X-CSRF-Token": tenantB.auth.csrf,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ token: new URL(inviteBody.invite_url).searchParams.get("invite") })
+  });
+  assert.equal(acceptInvite.status, 200, `Invited account should join the project: ${await acceptInvite.clone().text()}`);
+  const acceptedBody = await acceptInvite.json();
+  assert.equal(acceptedBody.project.id, tenantA.project.id);
+
+  const sharedProjects = await request("/api/auth/me", {
+    headers: { Cookie: tenantB.auth.cookie }
+  });
+  const sharedProjectsBody = await sharedProjects.json();
+  assert.equal(sharedProjects.status, 200);
+  assert.ok(sharedProjectsBody.projects.some(project => project.id === tenantA.project.id && project.member_role === "member"),
+    "Accepted project should appear in the invited user's project list");
+
+  const sharedMembers = await request(`/api/projects/${encodeURIComponent(tenantA.project.id)}/members`, {
+    headers: { Cookie: tenantB.auth.cookie }
+  });
+  assert.equal(sharedMembers.status, 200, "Invited member should see the project member list");
+  assert.equal((await sharedMembers.json()).members.length, 2);
+
+  const sharedFeedback = await getProjectFeedback(tenantB, tenantA.project.id);
+  assert.equal(sharedFeedback.status, 200, "Invited member should access the shared project backlog");
+  assert.equal((await sharedFeedback.json()).items[0].id, feedbackA.id);
+
+  const reusedInvite = await request("/api/invitations/accept", {
+    method: "POST",
+    headers: {
+      Cookie: tenantB.auth.cookie,
+      "X-CSRF-Token": tenantB.auth.csrf,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ token: new URL(inviteBody.invite_url).searchParams.get("invite") })
+  });
+  assert.equal(reusedInvite.status, 410, "Invitation token must be single-use");
+
   const missingCsrfDelete = await request(
     `/api/projects/${encodeURIComponent(tenantA.project.id)}/feedback`,
     {
