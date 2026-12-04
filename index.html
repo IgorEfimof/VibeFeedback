@@ -1336,6 +1336,7 @@ async function openCustomerThread(token){
  customerThreadToken=token;document.querySelector('.site-head').style.display='none';document.querySelector('main').style.display='none';
  const fab=document.getElementById('fab');if(fab)fab.style.display='none';
  document.getElementById('customer-thread').hidden=false;
+ const compose=document.querySelector('.customer-compose');if(compose)compose.style.display='none';
  await refreshCustomerThread();
 }
 async function sendCustomerReply(event){
