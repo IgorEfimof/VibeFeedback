@@ -154,6 +154,15 @@ jobs:
           echo "$pages_health"
           echo "$pages_health" | grep -q '"ok":true'
 
+      - name: Run end-to-end API smoke tests against isolated preview
+        working-directory: worker
+        env:
+          VF_TEST_BASE_URL: https://vibefeedback-api-preview.rromanov2023.workers.dev
+        run: |
+          node tests/auth-smoke.mjs
+          node tests/tenant-isolation-smoke.mjs
+          node tests/conversations-smoke.mjs
+
   deploy:
     if: github.event_name != 'pull_request'
     needs: validate
