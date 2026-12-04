@@ -1165,7 +1165,7 @@ async function loadTeamReplies(id){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить переписку');
   const replies=Array.isArray(result.replies)?result.replies:[];
-  host.innerHTML=replies.length?replies.map(function(r){return '<div class="reply-msg '+(r.author_type==='team'?'team':'')+'"><small>'+esc(r.author_type==='team'?'Команда · '+r.author_label:'Клиент')+' · '+fmtDate(Date.parse(r.created_at))+'</small>'+esc(r.message)+'</div>'}).join(''):'<p class="tiny-note">Пока сообщений нет. Напишите клиенту первый ответ.</p>';
+  host.innerHTML=replies.length?replies.map(function(r){return '<div class="reply-msg '+(r.author_type==='team'?'team':'')+'"><small>'+esc(r.author_type==='team'?'Команда':'Клиент')+' · '+fmtDate(Date.parse(r.created_at))+'</small>'+esc(r.message)+'</div>'}).join(''):'<p class="tiny-note">Пока сообщений нет. Напишите клиенту первый ответ.</p>';
   const item=state.items.find(function(x){return x.id===id});if(item){item.replyCount=replies.length;renderBacklog()}
  }catch(error){host.innerHTML='<p class="tiny-note">Ошибка загрузки: '+esc(error.message)+'</p>'}
 }
