@@ -281,7 +281,7 @@ async function authMe(request, env, cors) {
   const user = await currentUser(request, env);
   if (!user) return response({ authenticated: false }, 200, cors);
   const projects = await env.DB.prepare(
-    "SELECT id, name, public_id, created_at FROM projects WHERE owner_user_id = ? AND archived_at IS NULL ORDER BY created_at ASC"
+    "SELECT p.id, p.name, p.public_id, p.created_at, pm.role AS member_role FROM project_members pm JOIN projects p ON p.id = pm.project_id WHERE pm.user_id = ? AND pm.status = 'active' AND p.archived_at IS NULL ORDER BY p.created_at ASC"
   ).bind(user.user_id).all();
   return response({
     authenticated: true,
@@ -317,7 +317,7 @@ async function requireOwnedProject(request, env, projectId, cors) {
   if (!projectId || projectId.length > 100)
     return { error: response({ error: "Invalid project id" }, 400, cors) };
   const project = await env.DB.prepare(
-    "SELECT id, name FROM projects WHERE id = ? AND owner_user_id = ? AND archived_at IS NULL LIMIT 1"
+    "SELECT p.id, p.name, p.owner_user_id, pm.role AS member_role FROM projects p JOIN project_members pm ON pm.project_id = p.id WHERE p.id = ? AND pm.user_id = ? AND pm.status = 'active' AND p.archived_at IS NULL LIMIT 1"
   ).bind(projectId, user.user_id).first();
   if (!project) return { error: response({ error: "Project not found" }, 404, cors) };
   return { user, project };
@@ -354,9 +354,68 @@ async function listProjectMembers(request, env, cors, projectId) {
   }, 200, cors);
 }
 
+
+async function createProjectInvitation(request, env, cors, projectId) {
+  const access = await requireOwnedProject(request, env, projectId, cors);
+  if (access.error) return access.error;
+  if (access.project.owner_user_id !== access.user.user_id)
+    return response({ error: "Only the project owner can invite members." }, 403, cors);
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
+  const token = randomToken(32);
+  const tokenHash = await sha256(token);
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO project_invitations (id, project_id, invited_by_user_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), access.project.id, access.user.user_id, tokenHash, createdAt, expiresAt).run();
+  const origin = request.headers.get("Origin");
+  const inviteUrl = new URL("/?invite=" + encodeURIComponent(token), origin).toString();
+  return response({ ok: true, invite_url: inviteUrl, expires_at: expiresAt }, 201, cors);
+}
+
+async function acceptProjectInvitation(request, env, cors) {
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
+  const user = await currentUser(request, env);
+  if (!user) return response({ error: "Authentication required" }, 401, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const token = typeof parsed.value.token === "string" ? parsed.value.token.trim() : "";
+  if (token.length < 30 || token.length > 100)
+    return response({ error: "Invalid invitation link." }, 400, cors);
+  const tokenHash = await sha256(token);
+  const now = new Date().toISOString();
+  const invitation = await env.DB.prepare(
+    "SELECT id, project_id, expires_at, accepted_at FROM project_invitations WHERE token_hash = ? LIMIT 1"
+  ).bind(tokenHash).first();
+  if (!invitation || invitation.accepted_at || invitation.expires_at <= now)
+    return response({ error: "Invitation link is invalid, expired, or already used." }, 410, cors);
+  if (invitation.project_id.length > 100)
+    return response({ error: "Invalid invitation link." }, 400, cors);
+  const acceptedAt = new Date().toISOString();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE project_invitations SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL AND expires_at > ?"
+    ).bind(acceptedAt, invitation.id, acceptedAt),
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO project_members (project_id, user_id, role, status, joined_at) SELECT project_id, ?, 'member', 'active', ? FROM project_invitations WHERE id = ? AND accepted_at = ?"
+    ).bind(user.user_id, acceptedAt, invitation.id, acceptedAt)
+  ]);
+  if (!results[0]?.meta || results[0].meta.changes !== 1)
+    return response({ error: "Invitation link is invalid, expired, or already used." }, 410, cors);
+  const project = await env.DB.prepare(
+    "SELECT id, name FROM projects WHERE id = ? LIMIT 1"
+  ).bind(invitation.project_id).first();
+  return response({ ok: true, project }, 200, cors);
+}
+
 async function deleteProjectFeedback(request, env, cors, projectId) {
   const access = await requireOwnedProject(request, env, projectId, cors);
   if (access.error) return access.error;
+  if (access.project.owner_user_id !== access.user.user_id)
+    return response({ error: "Only the project owner can delete feedback." }, 403, cors);
   if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
   if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
   const parsed = await parseJson(request);
@@ -535,6 +594,13 @@ async function handle(request, env) {
     const headers = appendCookies(new Headers(cors), [sessionCookie("", 0), csrfCookie("", 0)]);
     return response({ ok: true, account_deleted: true }, 200, headers);
   }
+
+  if (url.pathname === "/api/invitations/accept" && request.method === "POST")
+    return acceptProjectInvitation(request, env, cors);
+
+  const projectInvitationsMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/invitations$/);
+  if (projectInvitationsMatch && request.method === "POST")
+    return createProjectInvitation(request, env, cors, decodeURIComponent(projectInvitationsMatch[1]));
 
   const projectMembersMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/members$/);
   if (projectMembersMatch && request.method === "GET")
