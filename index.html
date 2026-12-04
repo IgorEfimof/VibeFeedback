@@ -778,6 +778,7 @@ async function submitAccountForm(event){
   if(!response.ok||!result.ok)throw new Error(accountErrorMessage(result.error||'Не удалось выполнить вход'));
   form.elements.password.value='';
   await refreshAccount(true);
+  if(new URLSearchParams(location.search).has('invite')){await handlePendingInvitation();return;}
   accountNotice=accountMode==='register'?'Аккаунт создан. Добро пожаловать!':'Вход выполнен.';
   accountNoticeType='ok';
   renderAccount();
