@@ -266,6 +266,7 @@ html[data-theme="light"] .kpi{background:linear-gradient(145deg,#fff,#f4f3ff)}
   <p id="customer-thread-subtitle" class="customer-muted">Сохраните эту ссылку, чтобы вернуться к разговору.</p>
   <div id="customer-thread-feedback" class="reply-thread"></div>
   <div style="display:flex;justify-content:flex-end;margin:12px 0 -10px"><button class="btn" type="button" id="customer-thread-refresh" onclick="refreshCustomerThread()">↻ Обновить переписку</button></div>
+  <p id="customer-thread-status" class="customer-muted" role="status" aria-live="polite" hidden style="margin:12px 0"></p>
   <div id="customer-thread-list" class="customer-thread-list"></div>
   <form class="customer-compose" onsubmit="sendCustomerReply(event)">
    <label for="customer-reply" style="font-weight:650">Ваше сообщение</label>
@@ -1310,13 +1311,23 @@ function renderCustomerThread(thread){
 }
 async function refreshCustomerThread(){
  const button=document.getElementById('customer-thread-refresh');
+ const status=document.getElementById('customer-thread-status');
  if(button){button.disabled=true;button.textContent='Обновляем…'}
+ if(status){status.hidden=true;status.textContent=''}
  try{
   const response=await fetch(API_BASE+'/api/public/feedback-thread?token='+encodeURIComponent(customerThreadToken),{method:'GET',cache:'no-store'});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось обновить переписку');
   renderCustomerThread(result.thread);
+  const compose=document.querySelector('.customer-compose');
+  if(compose)compose.style.display='';
   return true;
+ }catch(error){
+  if(status){
+   status.textContent='Не удалось загрузить переписку: '+error.message+'. Проверьте соединение и нажмите «Обновить переписку».';
+   status.hidden=false;
+  }
+  return false;
  }finally{
   if(button){button.disabled=false;button.textContent='↻ Обновить переписку'}
  }
@@ -1325,12 +1336,7 @@ async function openCustomerThread(token){
  customerThreadToken=token;document.querySelector('.site-head').style.display='none';document.querySelector('main').style.display='none';
  const fab=document.getElementById('fab');if(fab)fab.style.display='none';
  document.getElementById('customer-thread').hidden=false;
- try{await refreshCustomerThread()}
- catch(error){
-  document.getElementById('customer-thread-title').textContent='Не удалось открыть переписку';
-  document.getElementById('customer-thread-feedback').innerHTML='<p class="customer-muted">'+esc(error.message)+'</p>';
-  document.querySelector('.customer-compose').style.display='none';
- }
+ await refreshCustomerThread();
 }
 async function sendCustomerReply(event){
  event.preventDefault();const field=document.getElementById('customer-reply'),button=document.getElementById('customer-reply-send'),message=field.value.trim();if(!message)return;
