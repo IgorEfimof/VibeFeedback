@@ -93,6 +93,7 @@ jobs:
             cat /tmp/vibefeedback-worker.log
             exit 1
           fi
+          node tests/customer-thread-ui-smoke.mjs
 
   deploy_preview:
     if: github.event_name == 'pull_request'
