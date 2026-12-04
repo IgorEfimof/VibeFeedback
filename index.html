@@ -691,7 +691,7 @@ function renderAccount(){
    '<div class="account-project"><h4>Ваши проекты</h4>';
   if(accountState.projects.length){
    html+=accountState.projects.map(function(p){
-    return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
+    return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Служебный ID: '+esc(p.id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
    }).join('');
   }else{
    html+='<p class="tiny-note">Пока нет активных проектов.</p>';
@@ -901,8 +901,9 @@ async function loadPersonalBacklog(projectId,projectName){
   const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback?limit=500',{method:'GET',credentials:'same-origin',cache:'no-store'});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить личный бэклог');
+  if(!result.project||String(result.project.id)!==String(projectId))throw new Error('Сервер вернул другой проект. Запрошен ID '+projectId+', получен '+String(result.project&&result.project.id||'не указан'));
   state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2',assigneeUserId:row.assignee_user_id||'',assigneeEmail:row.assignee_email||''}});
-  personalMode=true;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Личный бэклог загружен: '+state.items.length+' отзывов');
+  personalMode=true;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Бэклог: '+state.items.length+' отзывов · ID '+String(result.project.id)+' · роль '+String(result.project.member_role||'не указана'));
  }catch(error){toast('Ошибка загрузки: '+error.message)}
 }
 
