@@ -230,8 +230,12 @@ try {
   });
   const sharedProjectsBody = await sharedProjects.json();
   assert.equal(sharedProjects.status, 200);
+  assert.equal(sharedProjectsBody.projects.length, 2,
+    "Invited account should retain its own project and gain exactly one shared project");
+  assert.ok(sharedProjectsBody.projects.some(project => project.id === tenantB.project.id && project.member_role === "owner"),
+    "Invited account should remain owner of its own project");
   assert.ok(sharedProjectsBody.projects.some(project => project.id === tenantA.project.id && project.member_role === "member"),
-    "Accepted project should appear in the invited user's project list");
+    "Accepted project should appear as a member project in the invited user's project list");
 
   const sharedMembers = await request(`/api/projects/${encodeURIComponent(tenantA.project.id)}/members`, {
     headers: { Cookie: tenantB.auth.cookie }
