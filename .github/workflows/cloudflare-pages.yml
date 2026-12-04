@@ -154,6 +154,15 @@ jobs:
           echo "$pages_health"
           echo "$pages_health" | grep -q '"ok":true'
 
+      - name: Verify published customer-facing interface
+        env:
+          PREVIEW_URL: https://pr-${{ github.event.pull_request.number }}.vibefeedback.pages.dev
+        run: |
+          page=$(curl --fail --silent --show-error "$PREVIEW_URL/")
+          echo "$page" | grep -q 'id="embed-project-select"'
+          echo "$page" | grep -q 'id="customer-thread-status"'
+          echo "Published interface contains project embed setup and customer conversation recovery UI."
+
       - name: Run end-to-end API smoke tests against isolated preview
         working-directory: worker
         env:
