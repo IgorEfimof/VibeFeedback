@@ -663,6 +663,7 @@ async function addFeedback(d){
   localIt.ts=result.created_at?Date.parse(result.created_at):localIt.ts;
   localIt.tags=Array.isArray(result.tags)?result.tags:localIt.tags;
   localIt.priority=result.priority||localIt.priority;
+   localIt.customerToken=result.customer_token||localIt.customerToken||'';
   synced=true;
   delete pendingKeys[payloadSignature];
   try{localStorage.setItem('vf_pending_feedback_keys',JSON.stringify(pendingKeys))}catch(error){}
@@ -1267,6 +1268,51 @@ function clearAll(){
  if(confirm('Удалить все отзывы и очистить бэклог?')){state={items:[]};save();renderAll();toast('Данные очищены')}
 }
 
+
+/* Customer conversation page — private token link, no email/account required */
+let customerThreadToken='';
+function customerDate(value){const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})}
+function renderCustomerThread(thread){
+ const f=thread.feedback||{};
+ document.getElementById('customer-thread-title').textContent='Переписка с командой';
+ document.getElementById('customer-thread-subtitle').textContent='Проект: '+(thread.project_name||'VibeFeedback')+'. Сохраните ссылку, чтобы вернуться к разговору.';
+ document.getElementById('customer-thread-feedback').innerHTML='<b>Ваш отзыв</b><p style="margin-top:7px;white-space:pre-wrap">'+esc(f.text||'')+'</p><p class="tiny-note" style="margin-top:8px">'+customerDate(f.created_at)+'</p>';
+ const list=document.getElementById('customer-thread-list'),replies=Array.isArray(thread.replies)?thread.replies:[];
+ list.innerHTML=replies.length?replies.map(function(r){return '<div class="customer-bubble '+(r.author_type==='team'?'team':'')+'"><small>'+esc(r.author_type==='team'?'Ответ команды':'Вы')+' · '+customerDate(r.created_at)+'</small>'+esc(r.message)+'</div>'}).join(''):'<p class="customer-muted">Пока ответа нет. Как только команда ответит, сообщение появится здесь.</p>';
+}
+async function openCustomerThread(token){
+ customerThreadToken=token;document.querySelector('.site-head').style.display='none';document.querySelector('main').style.display='none';
+ const fab=document.getElementById('fab');if(fab)fab.style.display='none';
+ document.getElementById('customer-thread').hidden=false;
+ try{
+  const response=await fetch(API_BASE+'/api/public/feedback-thread?token='+encodeURIComponent(token),{method:'GET',cache:'no-store'});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось открыть переписку');
+  renderCustomerThread(result.thread);
+ }catch(error){
+  document.getElementById('customer-thread-title').textContent='Не удалось открыть переписку';
+  document.getElementById('customer-thread-feedback').innerHTML='<p class="customer-muted">'+esc(error.message)+'</p>';
+  document.querySelector('.customer-compose').style.display='none';
+ }
+}
+async function sendCustomerReply(event){
+ event.preventDefault();const field=document.getElementById('customer-reply'),button=document.getElementById('customer-reply-send'),message=field.value.trim();if(!message)return;
+ button.disabled=true;button.textContent='Отправляем…';
+ try{
+  const response=await fetch(API_BASE+'/api/public/feedback-thread?token='+encodeURIComponent(customerThreadToken),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:message})});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось отправить сообщение');
+  field.value='';const refreshed=await fetch(API_BASE+'/api/public/feedback-thread?token='+encodeURIComponent(customerThreadToken),{cache:'no-store'}),data=await refreshed.json();
+  if(refreshed.ok&&data.ok)renderCustomerThread(data.thread);
+ }catch(error){alert(error.message)}
+ finally{button.disabled=false;button.textContent='Отправить сообщение'}
+}
+async function copyCustomerThreadLink(){
+ const field=document.getElementById('customer-thread-link');if(!field)return;
+ try{await navigator.clipboard.writeText(field.value);toast('Личная ссылка скопирована')}
+ catch(error){field.select();field.setSelectionRange(0,field.value.length);toast('Ссылка выделена — скопируйте её вручную')}
+}
+
 /* ===== Навигация, оверлеи, тосты ===== */
 function switchTab(name){
  ui.tab=name;
@@ -1360,16 +1406,19 @@ function bindStatic(){
 
 /* ===== Инициализация ===== */
 applyTheme();
+const customerTokenParam=new URLSearchParams(location.search).get('thread');
+if(customerTokenParam)openCustomerThread(customerTokenParam);
 if(window.matchMedia){window.matchMedia("(prefers-color-scheme: light)").addEventListener?.("change",function(){if(themeMode==="system")applyTheme()})}
 load();
 initWidget();
 initAccount();
 document.getElementById('f-form').innerHTML=formHTML('f');
 bindForm('f',function(it){
- const el=document.getElementById('f-success');
- el.style.display='block';
+ const el=document.getElementById('f-success');el.style.display='block';
+ const threadUrl=it.customerToken?location.origin+location.pathname+'?thread='+encodeURIComponent(it.customerToken):'';
  el.innerHTML=(it.synced?'☁️ Отзыв сохранён на сервере: ':'⚠️ Отзыв сохранён только в этом браузере: ')+'<b>'+TYPES[it.type].l+'</b> · приоритет <b>'+PRIORITY[it.priority].l+'</b>'+
   ((it.tags&&it.tags.length)?' · теги: '+it.tags.map(esc).join(', '):'')+
+  (threadUrl?'<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(16,185,129,.25)"><b>🔖 Сохраните личную ссылку на переписку</b><p style="margin:5px 0 10px">Команда сможет ответить здесь. Email не нужен — сохраните ссылку.</p><input id="customer-thread-link" type="text" readonly value="'+esc(threadUrl)+'" style="margin-bottom:8px"><button type="button" class="btn primary" onclick="copyCustomerThreadLink()">Скопировать ссылку</button></div>':'')+
   '. Карточка уже ждёт в разделе «Бэклог».';
 });
 bindStatic();
