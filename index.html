@@ -20,6 +20,21 @@ html[data-theme="light"] .account-alert.ok{border-color:#a7f3d0;color:#065f46}
 html[data-theme="light"] #toast{background:#ffffff;color:#202938}
 .theme-toggle{flex:none;display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer;white-space:nowrap}
 .theme-toggle:hover{border-color:var(--acc)}
+/* premium product polish */
+.hero{position:relative;overflow:hidden;box-shadow:0 18px 55px rgba(0,0,0,.14)}
+.hero:after{content:"";position:absolute;width:280px;height:280px;right:-90px;top:-130px;border-radius:50%;background:radial-gradient(circle,rgba(168,85,247,.22),transparent 68%);pointer-events:none}
+.hero h1{max-width:820px;letter-spacing:-.035em}
+.hero .lead{max-width:720px;line-height:1.75}
+.feat,.price-card,.kpi,.panel{transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease}
+.feat:hover,.price-card:hover{border-color:rgba(129,140,248,.55);transform:translateY(-2px);box-shadow:0 12px 30px rgba(0,0,0,.12)}
+.feat{background:linear-gradient(155deg,var(--panel),var(--panel2));}
+.btn{transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.btn.primary{box-shadow:0 8px 22px rgba(99,102,241,.24)}
+.btn.primary:hover{box-shadow:0 12px 28px rgba(99,102,241,.32)}
+html[data-theme="light"] .hero{box-shadow:0 18px 55px rgba(31,41,55,.07)}
+html[data-theme="light"] .feat{background:linear-gradient(155deg,#fff,#f6f7ff)}
+@media(prefers-reduced-motion:reduce){.feat,.price-card,.btn{transition:none}.feat:hover,.price-card:hover,.btn.primary:hover{transform:none}}
+
 @media(max-width:560px){.theme-toggle span{display:none}.theme-toggle{padding:8px 10px}}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Inter","Helvetica Neue",Arial,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
@@ -195,7 +210,7 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
     <div class="logo"><span class="ldot">💬</span> VibeFeedback</div>
     <nav class="tabs">
       <a class="tab-btn" href="product.html" style="text-decoration:none">О VibeFeedback</a>
-      <button class="tab-btn active" data-tab="demo">🧪 Демо-продукт</button>
+      <button class="tab-btn active" data-tab="demo">Обзор</button>
       <button class="tab-btn" data-tab="form">📝 Форма</button>
       <button class="tab-btn" data-tab="dash">📊 Дашборд</button>
       <button class="tab-btn" data-tab="backlog">🗂 Бэклог</button>
@@ -209,27 +224,37 @@ body.embed .tab-sec{min-height:calc(100vh - 28px)}
 <main>
 <div class="wrap">
 
-  <!-- ДЕМО-ПРОДУКТ -->
+  <!-- ОБЗОР VIBEFEEDBACK -->
   <section id="tab-demo" class="tab-sec show">
     <div class="hero">
-      <span class="pill demo-pill">Демо-продукт · прототип</span>
-      <h1>TaskFlow — <span class="grad">задачи без хаоса</span></h1>
-      <p class="lead">Канбан-доски, автоматизации и отчёты для небольших команд. Это демонстрационная страница: представьте, что это ваш продукт, а в правом нижнем углу уже живёт виджет сбора обратной связи. Нажмите на него, отправьте отзыв — и посмотрите, как он сам превратится в карточку бэклога.</p>
+      <span class="pill demo-pill">Платформа обратной связи</span>
+      <h1>VibeFeedback — <span class="grad">слышать клиентов. Действовать быстрее.</span></h1>
+      <p class="lead">Собирайте отзывы в одном месте, превращайте их в понятный бэклог и следите за тем, что действительно важно клиентам. Без хаоса в сообщениях и потерянных пожеланий.</p>
       <div class="hero-btns">
-        <button class="btn primary" id="cta-widget">💬 Оставить отзыв о продукте</button>
-        <button class="btn" data-goto="dash">📊 Посмотреть, что собралось</button>
+        <button class="btn primary" id="cta-widget">💬 Оставить отзыв</button>
+        <button class="btn" data-goto="backlog">🗂 Открыть бэклог</button>
+        <button class="btn" data-goto="dash">📊 Посмотреть аналитику</button>
       </div>
     </div>
     <div class="features">
-      <div class="feat"><div class="ic">🗂</div><h3>Канбан-доски</h3><p>Задачи, подзадачи, дедлайны и drag-n-drop. Доска для команды собирается за две минуты.</p></div>
-      <div class="feat"><div class="ic">⚡️</div><h3>Автоматизации</h3><p>Правила «если-то»: письмо клиенту, смена статуса, назначение исполнителя — без кода.</p></div>
-      <div class="feat"><div class="ic">📊</div><h3>Отчёты</h3><p>Спринт-ретро, загрузка команды и экспорт в CSV. Метрики видны руководителю в один клик.</p></div>
+      <div class="feat"><div class="ic">💬</div><h3>Собирайте обратную связь</h3><p>Одна удобная форма для идей, замечаний, вопросов и благодарностей от ваших клиентов.</p></div>
+      <div class="feat"><div class="ic">🗂</div><h3>Ничего не теряйте</h3><p>Отзывы попадают в общий бэклог. Меняйте статусы, приоритеты и категории, возвращайтесь к важному.</p></div>
+      <div class="feat"><div class="ic">📈</div><h3>Понимайте, что улучшать</h3><p>Смотрите на обратную связь целиком и находите темы, которые чаще всего волнуют клиентов.</p></div>
     </div>
-    <div class="pricing">
-      <div class="price-card"><h3>Старт</h3><div class="p">0 ₽</div><ul><li>До 3 участников</li><li>2 доски</li><li>Базовые отчёты</li></ul></div>
-      <div class="price-card"><h3>Команда</h3><div class="p">490 ₽ <span style="font-size:.85rem;color:var(--muted)">/ чел. в месяц</span></div><ul><li>Неограниченные доски</li><li>Автоматизации и интеграции</li><li>Экспорт и приоритетная поддержка</li></ul></div>
+    <div class="panel" style="margin-bottom:14px">
+      <div class="sec-row">
+        <div>
+          <h2 class="sec">Всё важное — в одном рабочем пространстве</h2>
+          <p class="sub">От первого сообщения до понятного следующего действия.</p>
+        </div>
+      </div>
+      <div class="features" style="margin-bottom:0">
+        <div class="feat"><div class="ic">⚡</div><h3>Быстрый старт</h3><p>Создайте проект и начните получать обратную связь без сложной настройки.</p></div>
+        <div class="feat"><div class="ic">🎯</div><h3>Понятные приоритеты</h3><p>Выделяйте важные обращения и держите работу под контролем.</p></div>
+        <div class="feat"><div class="ic">🤝</div><h3>Командная работа</h3><p>Подключайте коллег и распределяйте ответственность за отзывы.</p></div>
+      </div>
     </div>
-    <p class="note-mini">Страница существует, чтобы протестировать виджет «как у себя в продукте». Данные хранятся локально в браузере.</p>
+    <p class="note-mini">VibeFeedback помогает превращать мнения клиентов в конкретные улучшения продукта.</p>
   </section>
 
   <!-- ФОРМА -->
