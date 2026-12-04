@@ -368,9 +368,9 @@ async function createTeamReply(request, env, cors, projectId, feedbackId) {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   await env.DB.prepare(
-    "INSERT INTO feedback_replies (id, feedback_id, project_id, author_type, author_user_id, author_label, message, created_at) VALUES (?, ?, ?, 'team', ?, ?, ?, ?)"
-  ).bind(id, feedbackId, access.project.id, access.user.user_id, access.user.email, message, createdAt).run();
-  return response({ ok: true, reply: { id, author_type: "team", author_label: access.user.email, message, created_at: createdAt } }, 201, cors);
+    "INSERT INTO feedback_replies (id, feedback_id, project_id, author_type, author_user_id, author_label, message, created_at) VALUES (?, ?, ?, 'team', ?, 'Команда', ?, ?)"
+  ).bind(id, feedbackId, access.project.id, access.user.user_id, message, createdAt).run();
+  return response({ ok: true, reply: { id, author_type: "team", author_label: "Команда", message, created_at: createdAt } }, 201, cors);
 }
 
 async function getPublicFeedbackThread(request, env, cors) {
