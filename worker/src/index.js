@@ -329,13 +329,97 @@ async function listProjectFeedback(request, env, cors, projectId) {
   const url = new URL(request.url);
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 100)));
   const result = await env.DB.prepare(
-    "SELECT f.id, f.project_id, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at, f.assignee_user_id, u.email AS assignee_email FROM feedback f LEFT JOIN users u ON u.id = f.assignee_user_id WHERE f.project_id = ? ORDER BY f.created_at DESC LIMIT ?"
+    "SELECT f.id, f.project_id, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at, f.assignee_user_id, u.email AS assignee_email, (SELECT COUNT(*) FROM feedback_replies r WHERE r.feedback_id = f.id) AS reply_count FROM feedback f LEFT JOIN users u ON u.id = f.assignee_user_id WHERE f.project_id = ? ORDER BY f.created_at DESC LIMIT ?"
   ).bind(access.project.id, limit).all();
   const items = (result.results || []).map(row => ({
     ...row,
     tags: (() => { try { return JSON.parse(row.tags_json || "[]"); } catch { return []; } })()
   }));
   return response({ ok: true, project: access.project, items }, 200, cors);
+}
+
+async function listFeedbackReplies(request, env, cors, projectId, feedbackId) {
+  const access = await requireOwnedProject(request, env, projectId, cors);
+  if (access.error) return access.error;
+  const feedback = await env.DB.prepare(
+    "SELECT id FROM feedback WHERE id = ? AND project_id = ? LIMIT 1"
+  ).bind(feedbackId, access.project.id).first();
+  if (!feedback) return response({ error: "Feedback not found in this project" }, 404, cors);
+  const result = await env.DB.prepare(
+    "SELECT id, author_type, author_label, message, created_at FROM feedback_replies WHERE feedback_id = ? ORDER BY created_at ASC LIMIT 200"
+  ).bind(feedbackId).all();
+  return response({ ok: true, replies: result.results || [] }, 200, cors);
+}
+
+async function createTeamReply(request, env, cors, projectId, feedbackId) {
+  const access = await requireOwnedProject(request, env, projectId, cors);
+  if (access.error) return access.error;
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const message = typeof parsed.value.message === "string" ? parsed.value.message.trim() : "";
+  if (message.length < 1 || message.length > 4000)
+    return response({ error: "Ответ должен содержать от 1 до 4000 символов." }, 400, cors);
+  const feedback = await env.DB.prepare(
+    "SELECT id FROM feedback WHERE id = ? AND project_id = ? LIMIT 1"
+  ).bind(feedbackId, access.project.id).first();
+  if (!feedback) return response({ error: "Feedback not found in this project" }, 404, cors);
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  await env.DB.prepare(
+    "INSERT INTO feedback_replies (id, feedback_id, project_id, author_type, author_user_id, author_label, message, created_at) VALUES (?, ?, ?, 'team', ?, ?, ?, ?)"
+  ).bind(id, feedbackId, access.project.id, access.user.user_id, access.user.email, message, createdAt).run();
+  return response({ ok: true, reply: { id, author_type: "team", author_label: access.user.email, message, created_at: createdAt } }, 201, cors);
+}
+
+async function getPublicFeedbackThread(request, env, cors) {
+  const url = new URL(request.url);
+  const token = url.searchParams.get("token") || "";
+  if (token.length < 30 || token.length > 100)
+    return response({ error: "Ссылка на переписку недействительна." }, 404, cors);
+  const tokenHash = await sha256(token);
+  const feedback = await env.DB.prepare(
+    "SELECT f.id, f.type, f.rating, f.text, f.created_at, p.name AS project_name FROM feedback f JOIN projects p ON p.id = f.project_id WHERE f.customer_token_hash = ? AND p.archived_at IS NULL LIMIT 1"
+  ).bind(tokenHash).first();
+  if (!feedback) return response({ error: "Переписка не найдена. Проверьте ссылку." }, 404, cors);
+  const result = await env.DB.prepare(
+    "SELECT author_type, author_label, message, created_at FROM feedback_replies WHERE feedback_id = ? ORDER BY created_at ASC LIMIT 200"
+  ).bind(feedback.id).all();
+  return response({
+    ok: true,
+    thread: {
+      project_name: feedback.project_name,
+      feedback: { type: feedback.type, rating: feedback.rating, text: feedback.text, created_at: feedback.created_at },
+      replies: result.results || []
+    }
+  }, 200, cors);
+}
+
+async function createCustomerReply(request, env, cors) {
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (await rateLimited(request, env, "customer-reply", 12, 600))
+    return response({ error: "Слишком много сообщений. Попробуйте позже." }, 429, cors);
+  const url = new URL(request.url);
+  const token = url.searchParams.get("token") || "";
+  if (token.length < 30 || token.length > 100)
+    return response({ error: "Ссылка на переписку недействительна." }, 404, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const message = typeof parsed.value.message === "string" ? parsed.value.message.trim() : "";
+  if (message.length < 1 || message.length > 4000)
+    return response({ error: "Сообщение должно содержать от 1 до 4000 символов." }, 400, cors);
+  const tokenHash = await sha256(token);
+  const feedback = await env.DB.prepare(
+    "SELECT id, project_id FROM feedback WHERE customer_token_hash = ? LIMIT 1"
+  ).bind(tokenHash).first();
+  if (!feedback) return response({ error: "Переписка не найдена. Проверьте ссылку." }, 404, cors);
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  await env.DB.prepare(
+    "INSERT INTO feedback_replies (id, feedback_id, project_id, author_type, author_label, message, created_at) VALUES (?, ?, ?, 'customer', 'Клиент', ?, ?)"
+  ).bind(id, feedback.id, feedback.project_id, message, createdAt).run();
+  return response({ ok: true, reply: { id, author_type: "customer", author_label: "Клиент", message, created_at: createdAt } }, 201, cors);
 }
 
 async function listProjectMembers(request, env, cors, projectId) {
@@ -606,6 +690,17 @@ async function handle(request, env) {
   if (projectMembersMatch && request.method === "GET")
     return listProjectMembers(request, env, cors, decodeURIComponent(projectMembersMatch[1]));
 
+  if (url.pathname === "/api/public/feedback-thread" && request.method === "GET")
+    return getPublicFeedbackThread(request, env, cors);
+  if (url.pathname === "/api/public/feedback-thread" && request.method === "POST")
+    return createCustomerReply(request, env, cors);
+
+  const projectReplyMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/feedback\/([^/]+)\/replies$/);
+  if (projectReplyMatch && request.method === "GET")
+    return listFeedbackReplies(request, env, cors, decodeURIComponent(projectReplyMatch[1]), decodeURIComponent(projectReplyMatch[2]));
+  if (projectReplyMatch && request.method === "POST")
+    return createTeamReply(request, env, cors, decodeURIComponent(projectReplyMatch[1]), decodeURIComponent(projectReplyMatch[2]));
+
   const projectFeedbackMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/feedback$/);
   if (projectFeedbackMatch && request.method === "GET")
     return listProjectFeedback(request, env, cors, decodeURIComponent(projectFeedbackMatch[1]));
@@ -680,20 +775,22 @@ async function handle(request, env) {
       return response({ error: "Too many feedback submissions. Please try again later." }, 429, cors);
 
     const id = crypto.randomUUID();
-    const resultBody = { ok: true, id, created_at: createdAt, tags, priority };
+    const customerToken = randomToken(32);
+    const customerTokenHash = await sha256(customerToken);
+    const resultBody = { ok: true, id, created_at: createdAt, tags, priority, customer_token: customerToken };
 
     try {
       if (!keyHash) {
         await env.DB.prepare(
-          "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)"
-        ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt).run();
+          "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at, customer_token_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)"
+        ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt, customerTokenHash).run();
       } else {
         const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
         await env.DB.batch([
           env.DB.prepare("DELETE FROM feedback_idempotency WHERE expires_at <= ?").bind(createdAt),
           env.DB.prepare(
-            "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ? WHERE NOT EXISTS (SELECT 1 FROM feedback_idempotency WHERE project_id = ? AND key_hash = ?)"
-          ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt, projectId, keyHash),
+            "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at, customer_token_hash) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ? WHERE NOT EXISTS (SELECT 1 FROM feedback_idempotency WHERE project_id = ? AND key_hash = ?)"
+          ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt, customerTokenHash, projectId, keyHash),
           env.DB.prepare(
             "INSERT OR IGNORE INTO feedback_idempotency (project_id, key_hash, payload_hash, feedback_id, response_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
           ).bind(projectId, keyHash, payloadHash, id, JSON.stringify(resultBody), createdAt, expiresAt)
