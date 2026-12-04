@@ -735,7 +735,8 @@ function initWidget(){
    '<div class="thanks"><div class="t-ic">🎉</div><p><b>'+(it.synced?'Спасибо! Отзыв сохранён на сервере и в бэклоге.':'Отзыв сохранён только в этом браузере.')+'</b></p>'+
    '<p class="tiny-note" style="margin-top:6px">Тип: '+TYPES[it.type].l+' · Приоритет: '+PRIORITY[it.priority].l+
    ((it.tags&&it.tags.length)?' · Теги: '+it.tags.map(esc).join(', '):'')+'</p>'+
-   '<button class="btn primary" onclick="closeOverlay(\'widget-overlay\')">Закрыть</button></div>';
+   (it.synced&&it.customerToken?'<div style="margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:14px;text-align:left"><b>💬 Продолжить разговор с командой</b><p class="tiny-note" style="margin:6px 0 10px">Мы ответим здесь. Email не нужен. Сохраните персональную ссылку — по ней вы сможете вернуться к переписке.</p><input id="customer-thread-link" type="text" readonly value="'+esc(location.origin+location.pathname+'?thread='+encodeURIComponent(it.customerToken))+'" style="margin-bottom:8px"><button type="button" class="btn primary wide" onclick="copyCustomerThreadLink()">Скопировать ссылку на переписку</button></div>':'<p class="tiny-note" style="margin:12px 0">Персональная ссылка появится после успешной отправки на сервер.</p>')+
+   '<button class="btn" onclick="closeOverlay(\'widget-overlay\')">Закрыть</button></div>';
  });
 }
 function openWidget(){initWidget();openOverlay('widget-overlay')}
