@@ -95,6 +95,14 @@ try {
   assert.equal(teamViewBody.replies.length, 2);
   assert.deepEqual(teamViewBody.replies.map(reply => reply.author_type), ["team", "customer"]);
 
+  const backlog = await request(`/api/projects/${encodeURIComponent(account.project.id)}/feedback`, {
+    headers: { Cookie: auth.cookie }
+  });
+  assert.equal(backlog.status, 200);
+  const backlogBody = await backlog.json();
+  assert.equal(backlogBody.items.find(item => item.id === saved.id).reply_count, 2,
+    "Backlog must expose the current reply count for each feedback item");
+
   const invalidToken = await request("/api/public/feedback-thread?token=not-a-valid-secret");
   assert.equal(invalidToken.status, 404, "Invalid private thread tokens must not reveal feedback");
 } finally {
