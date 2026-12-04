@@ -411,7 +411,7 @@ async function createCustomerReply(request, env, cors) {
     return response({ error: "Сообщение должно содержать от 1 до 4000 символов." }, 400, cors);
   const tokenHash = await sha256(token);
   const feedback = await env.DB.prepare(
-    "SELECT id, project_id FROM feedback WHERE customer_token_hash = ? LIMIT 1"
+    "SELECT f.id, f.project_id FROM feedback f JOIN projects p ON p.id = f.project_id WHERE f.customer_token_hash = ? AND p.archived_at IS NULL LIMIT 1"
   ).bind(tokenHash).first();
   if (!feedback) return response({ error: "Переписка не найдена. Проверьте ссылку." }, 404, cors);
   const id = crypto.randomUUID();
