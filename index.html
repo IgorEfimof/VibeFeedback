@@ -265,6 +265,7 @@ html[data-theme="light"] .kpi{background:linear-gradient(145deg,#fff,#f4f3ff)}
   <h1 id="customer-thread-title" style="font-size:clamp(1.5rem,4vw,2rem);margin:14px 0 6px">Переписка с командой</h1>
   <p id="customer-thread-subtitle" class="customer-muted">Сохраните эту ссылку, чтобы вернуться к разговору.</p>
   <div id="customer-thread-feedback" class="reply-thread"></div>
+  <div style="display:flex;justify-content:flex-end;margin:12px 0 -10px"><button class="btn" type="button" id="customer-thread-refresh" onclick="refreshCustomerThread()">↻ Обновить переписку</button></div>
   <div id="customer-thread-list" class="customer-thread-list"></div>
   <form class="customer-compose" onsubmit="sendCustomerReply(event)">
    <label for="customer-reply" style="font-weight:650">Ваше сообщение</label>
@@ -1306,16 +1307,25 @@ function renderCustomerThread(thread){
  const list=document.getElementById('customer-thread-list'),replies=Array.isArray(thread.replies)?thread.replies:[];
  list.innerHTML=replies.length?replies.map(function(r){return '<div class="customer-bubble '+(r.author_type==='team'?'team':'')+'"><small>'+esc(r.author_type==='team'?'Ответ команды':'Вы')+' · '+customerDate(r.created_at)+'</small>'+esc(r.message)+'</div>'}).join(''):'<p class="customer-muted">Пока ответа нет. Как только команда ответит, сообщение появится здесь.</p>';
 }
+async function refreshCustomerThread(){
+ const button=document.getElementById('customer-thread-refresh');
+ if(button){button.disabled=true;button.textContent='Обновляем…'}
+ try{
+  const response=await fetch(API_BASE+'/api/public/feedback-thread?token='+encodeURIComponent(customerThreadToken),{method:'GET',cache:'no-store'});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось обновить переписку');
+  renderCustomerThread(result.thread);
+  return true;
+ }finally{
+  if(button){button.disabled=false;button.textContent='↻ Обновить переписку'}
+ }
+}
 async function openCustomerThread(token){
  customerThreadToken=token;document.querySelector('.site-head').style.display='none';document.querySelector('main').style.display='none';
  const fab=document.getElementById('fab');if(fab)fab.style.display='none';
  document.getElementById('customer-thread').hidden=false;
- try{
-  const response=await fetch(API_BASE+'/api/public/feedback-thread?token='+encodeURIComponent(token),{method:'GET',cache:'no-store'});
-  const result=await response.json().catch(function(){return {}});
-  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось открыть переписку');
-  renderCustomerThread(result.thread);
- }catch(error){
+ try{await refreshCustomerThread()}
+ catch(error){
   document.getElementById('customer-thread-title').textContent='Не удалось открыть переписку';
   document.getElementById('customer-thread-feedback').innerHTML='<p class="customer-muted">'+esc(error.message)+'</p>';
   document.querySelector('.customer-compose').style.display='none';
@@ -1328,8 +1338,7 @@ async function sendCustomerReply(event){
   const response=await fetch(API_BASE+'/api/public/feedback-thread?token='+encodeURIComponent(customerThreadToken),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:message})});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось отправить сообщение');
-  field.value='';const refreshed=await fetch(API_BASE+'/api/public/feedback-thread?token='+encodeURIComponent(customerThreadToken),{cache:'no-store'}),data=await refreshed.json();
-  if(refreshed.ok&&data.ok)renderCustomerThread(data.thread);
+  field.value='';await refreshCustomerThread();
  }catch(error){alert(error.message)}
  finally{button.disabled=false;button.textContent='Отправить сообщение'}
 }
