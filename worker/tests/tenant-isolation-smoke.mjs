@@ -231,7 +231,7 @@ try {
   const sharedProjectsBody = await sharedProjects.json();
   assert.equal(sharedProjects.status, 200);
   assert.equal(sharedProjectsBody.projects.length, 2,
-    "Invited account should retain its own project and gain exactly one shared project");
+    `Invited account should retain its own project and gain exactly one shared project; received: ${JSON.stringify(sharedProjectsBody.projects)}`);
   assert.ok(sharedProjectsBody.projects.some(project => project.id === tenantB.project.id && project.member_role === "owner"),
     "Invited account should remain owner of its own project");
   assert.ok(sharedProjectsBody.projects.some(project => project.id === tenantA.project.id && project.member_role === "member"),
