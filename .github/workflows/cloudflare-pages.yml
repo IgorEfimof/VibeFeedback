@@ -11,7 +11,7 @@ on:
       - "functions/**"
       - "worker/**"
   pull_request:
-    branches: [main, feature/pilot-ready-product-page, feature/project-invitations]
+    branches: [main, feature/pilot-ready-product-page, feature/project-invitations, feature/premium-ui-foundation]
     paths:
       - ".github/workflows/cloudflare-pages.yml"
       - "index.html"
