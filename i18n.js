@@ -40,12 +40,26 @@
       'Не удалось открыть переписку':'Could not open the conversation',
       'Не удалось отправить сообщение':'Could not send the message',
       'Ответ отправлен клиенту ✅':'Reply sent to the customer ✅',
-      'Ссылка скопирована':'Link copied','Личная ссылка скопирована':'Private link copied'
+      'Ссылка скопирована':'Link copied','Личная ссылка скопирована':'Private link copied',
+      'Тема: тёмная':'Theme: dark','Переключить тему':'Toggle theme','Пример панели VibeFeedback':'VibeFeedback workspace preview',
+      'Форма обратной связи':'Feedback form','Ключ администратора':'Administrator key','Удалить все данные':'Delete all data',
+      'Карточка отзыва':'Feedback card','Что понравилось, что сломалось, чего не хватает…':'What did you like, what broke, or what is missing…',
+      'Отправляем…':'Sending…','Введите ключ администратора.':'Enter the administrator key.',
+      'Подключаемся к серверу…':'Connecting to server…','Показаны отзывы из общей базы Cloudflare D1. Записей:':'Showing feedback from the shared Cloudflare D1 database. Records:',
+      'Успешно загружено из общей базы:':'Successfully loaded from the shared database:',
+      'Не удалось загрузить:':'Could not load:','Ключ очищен из памяти страницы.':'The key has been cleared from this page’s memory.',
+      'Готовим файл…':'Preparing file…','Удаляем…':'Deleting…','Выходим…':'Signing out…',
+      'Динамика отзывов за 14 дней':'Feedback activity over the last 14 days','Проект:':'Project:',
+      'Текущая тема:':'Current theme:','Обратная связь':'Feedback','Клиенты говорят.':'Customers speak.',
+      'Оставить отзыв':'Leave feedback','Карточка уже ждёт в разделе «Бэклог».':'Your feedback is now in the Backlog.',
+      '🔍 Поиск по тексту, тегам, email':'🔍 Search by text, tags, or email',
+      'Отправить сообщение':'Send message','Не удалось открыть переписку':'Could not open the conversation'
     }
   };
   const originals = new WeakMap();
   const rendered = new WeakMap();
   const attrOriginals = new WeakMap();
+  const attrRendered = new WeakMap();
   let language = 'ru';
   const reverse = Object.fromEntries(Object.entries(dictionaries.en).map(([ru,en]) => [en,ru]));
   function translateText(node) {
@@ -69,10 +83,15 @@
       if (!el.hasAttribute(attr)) return;
       let saved = attrOriginals.get(el);
       if (!saved) { saved = {}; attrOriginals.set(el, saved); }
-      if (!(attr in saved)) saved[attr] = el.getAttribute(attr);
+      const current = el.getAttribute(attr);
+      if (!(attr in saved)) saved[attr] = current;
+      else if (attrRendered.get(el)?.[attr] !== undefined && current !== attrRendered.get(el)[attr]) saved[attr] = current;
       const source = saved[attr];
       const translated = language === 'en' ? (dictionaries.en[source] || source) : source;
-      if (el.getAttribute(attr) !== translated) el.setAttribute(attr, translated);
+      if (current !== translated) el.setAttribute(attr, translated);
+      const renderedAttrs = attrRendered.get(el) || {};
+      renderedAttrs[attr] = translated;
+      attrRendered.set(el, renderedAttrs);
     });
     el.childNodes.forEach(child => {
       if (child.nodeType === Node.TEXT_NODE) translateText(child);
@@ -96,13 +115,14 @@
     const observer = new MutationObserver(records => {
       records.forEach(record => {
         if (record.type === 'characterData') translateText(record.target);
+        if (record.type === 'attributes') translateElement(record.target);
         record.addedNodes && record.addedNodes.forEach(node => {
           if (node.nodeType === Node.TEXT_NODE) translateText(node);
           else if (node.nodeType === Node.ELEMENT_NODE) translateElement(node);
         });
       });
     });
-    observer.observe(document.body, {subtree:true, childList:true, characterData:true});
+    observer.observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['placeholder','title','aria-label']});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
   else init();
