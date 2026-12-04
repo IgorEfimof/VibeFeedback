@@ -473,6 +473,7 @@ let projectMembers=[];
 let accountMode='login';
 let accountNotice='';
 let accountNoticeType='';
+let accountInviteLink='';
 let ui={tab:'demo',search:'',type:'all',priority:'all',dragId:null};
 
 /* ===== Утилиты ===== */
@@ -690,12 +691,12 @@ function renderAccount(){
    '<div class="account-project"><h4>Ваши проекты</h4>';
   if(accountState.projects.length){
    html+=accountState.projects.map(function(p){
-    return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">Личный бэклог проекта</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть личный бэклог</button></div>';
+    return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
    }).join('');
   }else{
    html+='<p class="tiny-note">Пока нет активных проектов.</p>';
   }
-  html+='</div><div class="account-alert">Отзывы, отправленные с кодом проекта, попадут в ваш личный бэклог. Доступ к нему есть только у владельца проекта.</div>'+
+  html+='</div><div class="account-alert">Участники проекта видят его отзывы и могут работать с карточками. Приглашать новых участников может владелец проекта.</div>'+(accountInviteLink?'<div class="account-alert ok"><b>Ссылка-приглашение (7 дней, одно использование):</b><input readonly value="'+esc(accountInviteLink)+'" style="width:100%;margin:8px 0" id="account-invite-url"><button class="btn sm" id="account-copy-invite" type="button">Скопировать ссылку</button></div>':'')+
    '<div class="account-actions"><button class="btn" id="account-export" type="button">Скачать мои данные (JSON)</button><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button><button class="btn danger" id="account-delete" type="button">Удалить аккаунт и данные</button></div>';
  }else{
   html+='<div class="account-switch">'+
@@ -716,6 +717,9 @@ function renderAccount(){
  const form=document.getElementById('account-form');
  if(form)form.addEventListener('submit',submitAccountForm);
  root.querySelectorAll('[data-open-personal-backlog]').forEach(function(button){button.addEventListener('click',function(){loadPersonalBacklog(button.dataset.openPersonalBacklog,button.dataset.projectName||'Проект')})});
+ root.querySelectorAll('[data-create-invite]').forEach(function(button){button.addEventListener('click',function(){createProjectInvite(button.dataset.createInvite)})});
+ const copyInvite=document.getElementById('account-copy-invite');
+ if(copyInvite)copyInvite.addEventListener('click',copyProjectInvite);
  const logout=document.getElementById('account-logout');
  if(logout)logout.addEventListener('click',logoutAccount);
  const exportButton=document.getElementById('account-export');
@@ -853,7 +857,37 @@ async function logoutAccount(){
 }
 function initAccount(){
  renderAccount();
- refreshAccount(true);
+ refreshAccount(true).then(handlePendingInvitation);
+}
+async function createProjectInvite(projectId){
+ try{
+  const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/invitations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({})});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось создать приглашение');
+  accountInviteLink=result.invite_url||'';
+  accountNotice='Ссылка создана. Она действует 7 дней и используется один раз.';
+  accountNoticeType='ok';renderAccount();
+ }catch(error){accountNotice='Ошибка приглашения: '+accountErrorMessage(error.message);accountNoticeType='error';renderAccount()}
+}
+async function copyProjectInvite(){
+ const field=document.getElementById('account-invite-url');
+ if(!field)return;
+ field.select();field.setSelectionRange(0,field.value.length);
+ try{await navigator.clipboard.writeText(field.value);toast('Ссылка скопирована')}
+ catch(error){toast('Выделите ссылку и скопируйте её вручную')}
+}
+async function handlePendingInvitation(){
+ const params=new URLSearchParams(location.search),token=params.get('invite');
+ if(!token)return;
+ if(!accountState.user){accountNotice='Вас пригласили в проект. Войдите или создайте аккаунт, затем откройте ссылку ещё раз.';accountNoticeType='ok';renderAccount();return}
+ try{
+  const response=await fetch(API_BASE+'/api/invitations/accept',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({token:token})});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось принять приглашение');
+  params.delete('invite');history.replaceState(null,'',location.pathname+(params.toString()?'?'+params.toString():'')+location.hash);
+  accountNotice='Вы присоединились к проекту «'+(result.project&&result.project.name||'')+'». Проект появится в списке.';
+  accountNoticeType='ok';await refreshAccount(true);renderAccount();
+ }catch(error){accountNotice='Не удалось принять приглашение: '+accountErrorMessage(error.message);accountNoticeType='error';renderAccount()}
 }
 
 async function loadPersonalBacklog(projectId,projectName){
