@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/cloudflare-pages.yml"
       - "index.html"
+      - "i18n.js"
       - "product.html"
       - "functions/**"
       - "worker/**"
