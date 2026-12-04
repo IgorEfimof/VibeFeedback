@@ -3,7 +3,7 @@
   'use strict';
   const dictionaries = {
     en: {
-      'О VibeFeedback':'About VibeFeedback','Обзор':'Overview','📝 Форма':'📝 Feedback form',
+      'Язык':'Language','Язык интерфейса':'Interface language','О VibeFeedback':'About VibeFeedback','Обзор':'Overview','📝 Форма':'📝 Feedback form',
       '📊 Дашборд':'📊 Dashboard','🗂 Бэклог':'🗂 Backlog','👤 Аккаунт':'👤 Account','❓ Справка':'❓ Help',
       '✦ Платформа обратной связи нового поколения':'✦ Next-generation feedback platform',
       'Клиенты говорят.':'Customers speak.','Вы становитесь лучше.':'You get better.',
@@ -31,7 +31,7 @@
       'Ответы':'Replies','Назначить':'Assign','Без исполнителя':'Unassigned',
       'Экспорт CSV':'Export CSV','Экспорт JSON':'Export JSON','Загрузить':'Upload',
       'Справка':'Help','Настройки':'Settings','Дата':'Date','Тип':'Type','Оценка':'Rating',
-      'Страница':'Page','Теги':'Tags','Текст':'Text','Действия':'Actions',
+      'Страница':'Page','Теги':'Tags','Текст':'Text','Действия':'Actions','Всего отзывов':'Total feedback','Новые отзывы':'New feedback','Средняя оценка':'Average rating','Последние отзывы':'Recent feedback','Распределение по типам':'Feedback by type','Распределение по статусам':'Feedback by status','Нет данных':'No data','Показать ещё':'Show more','Обновить':'Refresh','Сбросить':'Reset','Применить':'Apply','Скопировать':'Copy','Скопировано':'Copied','Ссылка':'Link','Исполнитель':'Assignee','Назначен':'Assigned','Не назначен':'Unassigned','Выберите проект':'Select a project','Проекты':'Projects','Мои проекты':'My projects','Создание проекта':'Create project','Название проекта':'Project name','Сохранить изменения':'Save changes','Изменения сохранены':'Changes saved','Загрузить отзывы':'Load feedback','Подключиться':'Connect','Отключиться':'Disconnect','Демо-данные':'Demo data','Показать демо':'Show demo','Очистить':'Clear','Очистить бэклог':'Clear backlog','Экспорт':'Export','Импорт':'Import','Выберите файл':'Choose file','Комментарий':'Comment','Напишите ответ клиенту…':'Write a reply to the customer…','Ответить клиенту':'Reply to customer','Личная ссылка':'Private link','Ссылка действует 7 дней':'Link is valid for 7 days',
       'Нет отзывов':'No feedback yet','Загрузка…':'Loading…','Подождите…':'Please wait…',
       'Отзыв сохранён на сервере:':'Feedback saved to the server:','Отзыв сохранён только в этом браузере:':'Feedback saved in this browser only:',
       'Сохраните личную ссылку на переписку':'Save your private conversation link',
@@ -51,7 +51,12 @@
     if (!node || node.nodeType !== Node.TEXT_NODE || !node.parentElement) return;
     if (/^(SCRIPT|STYLE|TEXTAREA|INPUT|CODE|PRE)$/.test(node.parentElement.tagName)) return;
     if (!originals.has(node)) originals.set(node, node.nodeValue);
-    const source = originals.get(node);
+    let source = originals.get(node);
+    // App code may update an existing text node after localization; capture that new source text.
+    if (node.nodeValue !== source && node.nodeValue !== (language === 'en' ? (dictionaries.en[source.trim()] || source.trim()) : source)) {
+      source = node.nodeValue;
+      originals.set(node, source);
+    }
     const trimmed = source.trim();
     if (!trimmed) return;
     const translated = language === 'en' ? (dictionaries.en[trimmed] || trimmed) : trimmed;
