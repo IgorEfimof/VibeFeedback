@@ -82,11 +82,18 @@ const tenantA = await createAccount("a");
 const tenantB = await createAccount("b");
 
 try {
-  const feedbackA = await submitFeedback(
-    tenantA,
-    "Private feedback belonging only to tenant A",
-    "198.51.100.21"
-  );
+  const feedbackAItems = [];
+  for (let index = 1; index <= 24; index++) {
+    feedbackAItems.push(await submitFeedback(
+      tenantA,
+      index === 1
+        ? "Private feedback belonging only to tenant A"
+        : `Private feedback ${index} belonging only to tenant A`,
+      `198.51.100.${20 + index}`
+    ));
+  }
+  const feedbackA = feedbackAItems[0];
+  const feedbackAIds = new Set(feedbackAItems.map(item => item.id));
   const feedbackB = await submitFeedback(
     tenantB,
     "Private feedback belonging only to tenant B",
@@ -146,11 +153,13 @@ try {
   const ownA = await getProjectFeedback(tenantA, tenantA.project.id);
   assert.equal(ownA.status, 200, "Tenant A should read its own project feedback");
   const ownABody = await ownA.json();
-  assert.equal(ownABody.items.length, 1);
-  assert.equal(ownABody.items[0].id, feedbackA.id);
-  assert.equal(ownABody.items[0].text, "Private feedback belonging only to tenant A");
-  assert.equal(ownABody.items[0].assignee_user_id, tenantA.user.id);
-  assert.equal(ownABody.items[0].assignee_email, tenantA.email);
+  assert.equal(ownABody.items.length, 24, "Project owner should see all 24 feedback items");
+  assert.deepEqual(new Set(ownABody.items.map(item => item.id)), feedbackAIds);
+  const assignedFeedback = ownABody.items.find(item => item.id === feedbackA.id);
+  assert.ok(assignedFeedback, "Assigned feedback should remain in the owner's project backlog");
+  assert.equal(assignedFeedback.text, "Private feedback belonging only to tenant A");
+  assert.equal(assignedFeedback.assignee_user_id, tenantA.user.id);
+  assert.equal(assignedFeedback.assignee_email, tenantA.email);
 
   const ownB = await getProjectFeedback(tenantB, tenantB.project.id);
   assert.equal(ownB.status, 200, "Tenant B should read its own project feedback");
@@ -245,7 +254,10 @@ try {
 
   const sharedFeedback = await getProjectFeedback(tenantB, tenantA.project.id);
   assert.equal(sharedFeedback.status, 200, "Invited member should access the shared project backlog");
-  assert.equal((await sharedFeedback.json()).items[0].id, feedbackA.id);
+  const sharedFeedbackBody = await sharedFeedback.json();
+  assert.equal(sharedFeedbackBody.items.length, 24,
+    "Invited member should see all 24 project feedback items, not only one assigned or recent item");
+  assert.deepEqual(new Set(sharedFeedbackBody.items.map(item => item.id)), feedbackAIds);
 
   const reusedInvite = await request("/api/invitations/accept", {
     method: "POST",
@@ -289,7 +301,8 @@ try {
 
   const afterDelete = await getProjectFeedback(tenantA, tenantA.project.id);
   assert.equal(afterDelete.status, 200);
-  assert.equal((await afterDelete.json()).items.length, 0, "Deleted feedback must disappear from the owner's backlog");
+  const afterDeleteBody = await afterDelete.json();
+  assert.equal(afterDeleteBody.items.length, 23, "Deleting one feedback item should leave the other 23 intact");
 
   const exportA = await request("/api/auth/export", {
     headers: { Cookie: tenantA.auth.cookie }
@@ -297,7 +310,7 @@ try {
   assert.equal(exportA.status, 200);
   const exportABody = await exportA.json();
   assert.equal(exportABody.projects.length, 1);
-  assert.equal(exportABody.feedback.length, 0);
+  assert.equal(exportABody.feedback.length, 23);
   assert.ok(
     !JSON.stringify(exportABody).includes("Private feedback belonging only to tenant A"),
     "Tenant A's export must not contain deleted feedback"
