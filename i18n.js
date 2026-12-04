@@ -44,6 +44,7 @@
     }
   };
   const originals = new WeakMap();
+  const rendered = new WeakMap();
   const attrOriginals = new WeakMap();
   let language = 'ru';
   const reverse = Object.fromEntries(Object.entries(dictionaries.en).map(([ru,en]) => [en,ru]));
@@ -51,16 +52,16 @@
     if (!node || node.nodeType !== Node.TEXT_NODE || !node.parentElement) return;
     if (/^(SCRIPT|STYLE|TEXTAREA|INPUT|CODE|PRE)$/.test(node.parentElement.tagName)) return;
     if (!originals.has(node)) originals.set(node, node.nodeValue);
-    let source = originals.get(node);
-    // App code may update an existing text node after localization; capture that new source text.
-    if (node.nodeValue !== source && node.nodeValue !== (language === 'en' ? (dictionaries.en[source.trim()] || source.trim()) : source)) {
-      source = node.nodeValue;
-      originals.set(node, source);
+    else if (rendered.has(node) && node.nodeValue !== rendered.get(node)) {
+      // App rendering changed this node; remember its new Russian source.
+      originals.set(node, node.nodeValue);
     }
+    const source = originals.get(node);
     const trimmed = source.trim();
     if (!trimmed) return;
-    const translated = language === 'en' ? (dictionaries.en[trimmed] || trimmed) : trimmed;
+    const translated = language === 'en' ? (dictionaries.en[trimmed] || trimmed) : source;
     if (node.nodeValue !== translated) node.nodeValue = translated;
+    rendered.set(node, translated);
   }
   function translateElement(el) {
     if (!(el instanceof Element)) return;
