@@ -239,9 +239,41 @@ html[data-theme="light"] .hero{background:radial-gradient(600px 320px at 10% 0%,
 html[data-theme="light"] .feat{background:linear-gradient(145deg,#fff,#f5f4ff)}
 html[data-theme="light"] .kpi{background:linear-gradient(145deg,#fff,#f4f3ff)}
 
+
+.reply-count{display:inline-flex;gap:5px;align-items:center;padding:5px 9px;border-radius:99px;border:1px solid rgba(160,145,255,.28);background:rgba(129,117,255,.12);color:#d8d2ff;font-size:.72rem;font-weight:650;cursor:pointer}
+.reply-thread{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--panel2)}
+.reply-thread h4{font-size:.94rem;margin-bottom:4px}
+.reply-msg{padding:10px 12px;border-radius:12px;margin:8px 0;max-width:94%;background:rgba(255,255,255,.06);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.reply-msg.team{margin-left:auto;background:rgba(129,117,255,.14);border-color:rgba(129,117,255,.25)}
+.reply-msg small{display:block;color:var(--muted);font-size:.7rem;margin-bottom:4px}
+.customer-thread{min-height:100vh;padding:clamp(16px,4vw,44px);display:grid;place-items:center;background:radial-gradient(850px 500px at 10% 0%,rgba(104,89,255,.22),transparent 65%),radial-gradient(700px 420px at 95% 15%,rgba(211,107,255,.14),transparent 60%),var(--bg)}
+.customer-thread[hidden]{display:none!important}
+.customer-shell{width:min(720px,100%);border:1px solid rgba(151,164,218,.2);border-radius:24px;padding:clamp(20px,4vw,34px);background:rgba(17,22,42,.96);box-shadow:0 24px 80px rgba(0,0,0,.3)}
+.customer-brand{font-weight:800;color:#e8e5ff}
+.customer-thread-list{margin:22px 0;max-height:48vh;overflow:auto}
+.customer-bubble{padding:13px 15px;border:1px solid var(--line);border-radius:15px;background:rgba(255,255,255,.055);margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.customer-bubble.team{margin-left:clamp(12px,8vw,60px);background:rgba(129,117,255,.15);border-color:rgba(129,117,255,.28)}
+.customer-bubble small{display:block;color:var(--muted);font-size:.72rem;margin-bottom:5px}
+.customer-muted{color:var(--muted);font-size:.84rem;line-height:1.6}
+
 </style>
 </head>
 <body>
+<section id="customer-thread" class="customer-thread" hidden>
+ <div class="customer-shell">
+  <div class="customer-brand">✦ VibeFeedback</div>
+  <h1 id="customer-thread-title" style="font-size:clamp(1.5rem,4vw,2rem);margin:14px 0 6px">Переписка с командой</h1>
+  <p id="customer-thread-subtitle" class="customer-muted">Сохраните эту ссылку, чтобы вернуться к разговору.</p>
+  <div id="customer-thread-feedback" class="reply-thread"></div>
+  <div id="customer-thread-list" class="customer-thread-list"></div>
+  <form class="customer-compose" onsubmit="sendCustomerReply(event)">
+   <label for="customer-reply" style="font-weight:650">Ваше сообщение</label>
+   <textarea id="customer-reply" maxlength="4000" placeholder="Напишите команде продукта…" required></textarea>
+   <button class="btn primary wide" id="customer-reply-send" type="submit">Отправить сообщение</button>
+  </form>
+  <p class="customer-muted" style="margin-top:14px">Переписка доступна по вашей персональной ссылке. Email и регистрация не нужны.</p>
+ </div>
+</section>
 
 <header class="site-head">
   <div class="head-in">
