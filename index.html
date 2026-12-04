@@ -488,12 +488,14 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
       <div>
         <div class="panel" style="margin-bottom:14px">
           <h3 class="card-title">Встраивание в ваш продукт</h3>
-          <p class="tiny-note" style="margin-bottom:10px">Один файл — без бэкенда и сборки. Положите его на хостинг рядом со страницей продукта и вставьте:</p>
-          <pre class="code">&lt;!-- Форма целиком --&gt;
-&lt;iframe src="vibefeedback.html#embed"
-  style="width:100%;height:640px;
-  border:1px solid #e2e8f0;border-radius:14px"
-  loading="lazy" title="Форма обратной связи"&gt;&lt;/iframe&gt;</pre>
+          <p class="tiny-note" style="margin-bottom:10px">Выберите проект. Код уже содержит адрес VibeFeedback и идентификатор проекта — вставьте его на страницу своего сайта.</p>
+          <div class="field">
+            <label for="embed-project-select">Проект</label>
+            <select id="embed-project-select" style="width:100%"><option value="">Войдите в аккаунт, чтобы выбрать проект</option></select>
+          </div>
+          <textarea id="embed-code" class="code" rows="5" readonly aria-label="Код встраивания формы" style="width:100%;margin:8px 0" placeholder="Код появится после выбора проекта"></textarea>
+          <button class="btn primary wide" id="embed-copy" type="button" disabled>Скопировать код iframe</button>
+          <p class="tiny-note" style="margin-top:10px">Форма отправляет отзывы прямо в выбранный проект. Для посетителя не нужны аккаунт и электронная почта. После отправки он получит личную ссылку для переписки с командой.</p>
         </div>
         <div class="panel">
           <h3 class="card-title">Как работает автоматизация</h3>
@@ -922,6 +924,34 @@ function clearAdminKey(){
 function accountApiUnavailable(){
  return location.hostname.endsWith('.github.io');
 }
+function buildEmbedSnippet(publicId,baseUrl){
+ const src=baseUrl+'?project='+encodeURIComponent(publicId)+'#embed';
+ return '<iframe src="'+src+'" style="width:100%;min-height:640px;border:0;border-radius:14px" loading="lazy" title="Форма обратной связи VibeFeedback"></iframe>';
+}
+function renderEmbedCode(){
+ const select=document.getElementById('embed-project-select');
+ const field=document.getElementById('embed-code');
+ const button=document.getElementById('embed-copy');
+ if(!select||!field||!button)return;
+ const projects=accountState.user?accountState.projects:[];
+ const current=select.value;
+ select.innerHTML=projects.length
+  ?projects.map(function(project){return '<option value="'+esc(project.public_id||'')+'">'+esc(project.name)+' · '+esc(project.member_role==='owner'?'владелец':'участник')+'</option>'}).join('')
+  :'<option value="">Сначала войдите в аккаунт</option>';
+ if(projects.some(function(project){return project.public_id===current}))select.value=current;
+ const update=function(){
+  const publicId=select.value;
+  field.value=publicId?buildEmbedSnippet(publicId,location.origin+location.pathname):'';
+  button.disabled=!publicId;
+ };
+ select.onchange=update;
+ update();
+ button.onclick=async function(){
+  if(!field.value)return;
+  try{await navigator.clipboard.writeText(field.value);toast('Код iframe скопирован')}
+  catch(error){field.focus();field.select();field.setSelectionRange(0,field.value.length);toast('Код выделен — скопируйте его вручную')}
+ };
+}
 function renderAccount(){
  const root=document.getElementById('account-panel');
  if(!root)return;
@@ -956,6 +986,7 @@ function renderAccount(){
    '<p class="account-note">Сессия хранится в защищённой HttpOnly cookie. Пароль не сохраняется в браузере. Подтверждение почты и восстановление пароля пока не подключены — не используйте пароль, потеря которого будет критична.</p>';
  }
  root.innerHTML=html;
+ renderEmbedCode();
  const loginTab=document.getElementById('account-show-login');
  const registerTab=document.getElementById('account-show-register');
  if(loginTab)loginTab.addEventListener('click',function(){accountMode='login';accountNotice='';renderAccount()});
