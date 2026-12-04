@@ -144,7 +144,7 @@ jobs:
           VF_TEST_ORIGIN: https://pr-${{ github.event.pull_request.number }}.vibefeedback.pages.dev
         run: |
           for test_file in tests/auth-smoke.mjs tests/tenant-isolation-smoke.mjs tests/conversations-smoke.mjs; do
-            sed -i 's|const origin = "https://vibefeedback.pages.dev";|const origin = process.env.VF_TEST_ORIGIN || "https://vibefeedback.pages.dev";|' "$test_file"
+            sed -i 's#const origin = "https://vibefeedback.pages.dev";#const origin = process.env.VF_TEST_ORIGIN || "https://vibefeedback.pages.dev";#' "$test_file"
           done
           node tests/auth-smoke.mjs
           node tests/tenant-isolation-smoke.mjs
