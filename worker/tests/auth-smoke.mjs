@@ -157,7 +157,10 @@ const repeatedSubmission = await request("/api/feedback", {
   body: JSON.stringify(firstPayload)
 });
 assert.equal(repeatedSubmission.status, 201, "A retry with the same key should return the original success");
-assert.equal((await repeatedSubmission.json()).id, firstSubmissionBody.id, "A retry must return the original feedback ID");
+const repeatedSubmissionBody = await repeatedSubmission.json();
+assert.equal(repeatedSubmissionBody.id, firstSubmissionBody.id, "A retry must return the original feedback ID");
+assert.equal(repeatedSubmissionBody.customer_token, firstSubmissionBody.customer_token, "A retry must restore the exact original customer thread token");
+assert.ok(firstSubmissionBody.customer_token, "A successful feedback submission must return its customer thread token");
 
 const conflictingRetry = await request("/api/feedback", {
   method: "POST",
