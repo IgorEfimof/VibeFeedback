@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const base = process.env.VF_TEST_BASE_URL || "http://127.0.0.1:8787";
+const origin = "https://vibefeedback.pages.dev";
+const email = `conversation-${randomUUID()}@example.com`;
+const password = "VibeFeedback-Conversation-Test-2026!";
+
+async function request(path, options = {}) {
+  return fetch(base + path, {
+    ...options,
+    headers: {
+      Origin: origin,
+      "CF-Connecting-IP": "198.51.100.77",
+      ...(options.headers || {})
+    }
+  });
+}
+
+function cookiePair(response, name) {
+  const value = response.headers.getSetCookie().find(item => item.startsWith(name + "="));
+  assert.ok(value, `Expected ${name} cookie`);
+  return value.split(";", 1)[0];
+}
+
+let auth;
+let account;
+try {
+  const registration = await request("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password })
+  });
+  assert.equal(registration.status, 201, await registration.clone().text());
+  account = await registration.json();
+  auth = {
+    cookie: cookiePair(registration, "__Host-vf_session") + "; " + cookiePair(registration, "vf_csrf"),
+    csrf: cookiePair(registration, "vf_csrf").split("=", 2)[1]
+  };
+
+  const submission = await request("/api/feedback", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      project_public_id: account.project.public_id,
+      type: "question",
+      rating: 4,
+      text: "Can I receive a reply without sharing my email?",
+      email: ""
+    })
+  });
+  assert.equal(submission.status, 201, await submission.clone().text());
+  const saved = await submission.json();
+  assert.ok(saved.customer_token && saved.customer_token.length >= 40, "Submission must return a high-entropy private thread token");
+
+  const publicUrl = "/api/public/feedback-thread?token=" + encodeURIComponent(saved.customer_token);
+  const initialThread = await request(publicUrl);
+  assert.equal(initialThread.status, 200);
+  const initialBody = await initialThread.json();
+  assert.equal(initialBody.thread.feedback.text, "Can I receive a reply without sharing my email?");
+  assert.equal(initialBody.thread.replies.length, 0);
+  assert.ok(!JSON.stringify(initialBody).includes(email), "Public thread must not expose customer email");
+
+  const teamUrl = `/api/projects/${encodeURIComponent(account.project.id)}/feedback/${encodeURIComponent(saved.id)}/replies`;
+  const missingCsrf = await request(teamUrl, {
+    method: "POST",
+    headers: { Cookie: auth.cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "This must be rejected without CSRF." })
+  });
+  assert.equal(missingCsrf.status, 403, "Team replies must require CSRF validation");
+
+  const teamReply = await request(teamUrl, {
+    method: "POST",
+    headers: { Cookie: auth.cookie, "X-CSRF-Token": auth.csrf, "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "Thank you! We will review this and get back to you here." })
+  });
+  assert.equal(teamReply.status, 201, await teamReply.clone().text());
+
+  const customerView = await request(publicUrl);
+  const customerViewBody = await customerView.json();
+  assert.equal(customerView.status, 200);
+  assert.equal(customerViewBody.thread.replies.length, 1);
+  assert.equal(customerViewBody.thread.replies[0].author_type, "team");
+
+  const customerReply = await request(publicUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "Thank you, I will wait for your update." })
+  });
+  assert.equal(customerReply.status, 201, await customerReply.clone().text());
+
+  const teamView = await request(teamUrl, { headers: { Cookie: auth.cookie } });
+  assert.equal(teamView.status, 200);
+  const teamViewBody = await teamView.json();
+  assert.equal(teamViewBody.replies.length, 2);
+  assert.deepEqual(teamViewBody.replies.map(reply => reply.author_type), ["team", "customer"]);
+
+  const backlog = await request(`/api/projects/${encodeURIComponent(account.project.id)}/feedback`, {
+    headers: { Cookie: auth.cookie }
+  });
+  assert.equal(backlog.status, 200);
+  const backlogBody = await backlog.json();
+  assert.equal(backlogBody.items.find(item => item.id === saved.id).reply_count, 2,
+    "Backlog must expose the current reply count for each feedback item");
+
+  const invalidToken = await request("/api/public/feedback-thread?token=not-a-valid-secret");
+  assert.equal(invalidToken.status, 404, "Invalid private thread tokens must not reveal feedback");
+} finally {
+  if (account && auth) {
+    const deletion = await request("/api/auth/account", {
+      method: "DELETE",
+      headers: {
+        Cookie: auth.cookie,
+        "X-CSRF-Token": auth.csrf,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ confirmation_email: email })
+    });
+    assert.equal(deletion.status, 200, `Test account cleanup should succeed: ${await deletion.clone().text()}`);
+  }
+}
+
+console.log("Conversation smoke test passed: private token access, CSRF-protected team replies, customer follow-ups, and thread privacy.");
