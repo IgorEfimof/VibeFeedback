@@ -723,7 +723,7 @@ let accountInviteLink='';
 let ui={tab:'demo',search:'',type:'all',priority:'all',dragId:null};
 
 /* ===== Утилиты ===== */
-const uid=function(){return 'fb_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)};
+const uid=function(){return 'fb_'+crypto.randomUUID()};
 const esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 const cut=function(s,n){s=String(s==null?'':s);return s.length>n?s.slice(0,n)+'…':s};
 function txt(id,v){const el=document.getElementById(id);if(el)el.textContent=v}
