@@ -712,13 +712,52 @@ async function handle(request, env) {
         created_at: row.created_at
       };
     });
+    const projectIds = projects.map(project => project.id);
+    let replies = [];
+    let projectMembers = [];
+    let invitations = [];
+    if (projectIds.length) {
+      const placeholders = projectIds.map(() => "?").join(", ");
+      const repliesResult = await env.DB.prepare(
+        `SELECT r.id, r.feedback_id, r.project_id, r.author_type, r.author_label, r.message, r.created_at
+         FROM feedback_replies r
+         JOIN projects p ON p.id = r.project_id
+         WHERE p.owner_user_id = ?
+         ORDER BY r.created_at ASC`
+      ).bind(user.user_id).all();
+      replies = repliesResult.results || [];
+      const membersResult = await env.DB.prepare(
+        `SELECT pm.project_id, pm.user_id, u.email, pm.role, pm.status, pm.joined_at
+         FROM project_members pm
+         JOIN users u ON u.id = pm.user_id
+         JOIN projects p ON p.id = pm.project_id
+         WHERE p.owner_user_id = ?
+         ORDER BY pm.project_id, pm.joined_at ASC`
+      ).bind(user.user_id).all();
+      projectMembers = membersResult.results || [];
+      const invitationsResult = await env.DB.prepare(
+        `SELECT i.id, i.project_id, i.invited_by_user_id, i.created_at, i.expires_at, i.accepted_at
+         FROM project_invitations i
+         JOIN projects p ON p.id = i.project_id
+         WHERE p.owner_user_id = ?
+         ORDER BY i.created_at ASC`
+      ).bind(user.user_id).all();
+      invitations = invitationsResult.results || [];
+    }
+    const membershipsResult = await env.DB.prepare(
+      "SELECT pm.project_id, p.name AS project_name, pm.role, pm.status, pm.joined_at FROM project_members pm JOIN projects p ON p.id = pm.project_id WHERE pm.user_id = ? ORDER BY pm.joined_at ASC"
+    ).bind(user.user_id).all();
     const data = {
       format: "vibefeedback-account-export",
-      version: 1,
+      version: 2,
       exported_at: new Date().toISOString(),
       account: { id: user.user_id, email: user.email },
       projects,
-      feedback
+      feedback,
+      replies,
+      project_members: projectMembers,
+      project_invitations: invitations,
+      memberships: membershipsResult.results || []
     };
     return new Response(JSON.stringify(data, null, 2), {
       status: 200,
