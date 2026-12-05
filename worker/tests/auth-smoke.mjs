@@ -43,6 +43,17 @@ const health = await request("/api/health");
 assert.equal(health.status, 200, "Worker health endpoint should respond");
 assert.equal((await health.json()).ok, true);
 
+const oversizedFeedback = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    type: "idea",
+    rating: 5,
+    text: "x".repeat(13000)
+  })
+});
+assert.equal(oversizedFeedback.status, 413, "Public feedback must reject oversized JSON bodies");
+
 const unauthenticatedExport = await request("/api/auth/export");
 assert.equal(unauthenticatedExport.status, 401, "Data export must require authentication");
 
