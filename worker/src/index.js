@@ -73,6 +73,53 @@ async function sha256(value) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+async function idempotencyEncryptionKey(env) {
+  const masterSecret = typeof env.ADMIN_API_KEY === "string" ? env.ADMIN_API_KEY : "";
+  if (masterSecret.length < 32)
+    throw new Error("ADMIN_API_KEY must contain at least 32 characters to protect idempotency tokens");
+  const material = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(masterSecret), "HKDF", false, ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey({
+    name: "HKDF",
+    hash: "SHA-256",
+    salt: new TextEncoder().encode("VibeFeedback/idempotency-token/encryption-key/v1"),
+    info: new TextEncoder().encode("AES-256-GCM")
+  }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+async function protectIdempotencyResult(resultBody, env) {
+  const { customer_token: customerToken, ...safeBody } = resultBody;
+  if (typeof customerToken !== "string" || !customerToken)
+    throw new Error("Customer thread token is missing");
+  const key = await idempotencyEncryptionKey(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const additionalData = new TextEncoder().encode("VibeFeedback/idempotency-response/v1");
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData }, key, new TextEncoder().encode(customerToken)
+  );
+  return {
+    ...safeBody,
+    customer_token_encrypted: { v: 1, iv: toBase64(iv), data: toBase64(new Uint8Array(ciphertext)) }
+  };
+}
+
+async function restoreIdempotencyResult(storedBody, env) {
+  // Keep retry compatibility for records written before token encryption.
+  if (typeof storedBody?.customer_token === "string") return storedBody;
+  const envelope = storedBody?.customer_token_encrypted;
+  if (!envelope || envelope.v !== 1 || typeof envelope.iv !== "string" || typeof envelope.data !== "string")
+    throw new Error("Saved idempotency token is missing or unsupported");
+  const key = await idempotencyEncryptionKey(env);
+  const additionalData = new TextEncoder().encode("VibeFeedback/idempotency-response/v1");
+  const plaintext = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromBase64(envelope.iv), additionalData },
+    key,
+    fromBase64(envelope.data)
+  );
+  return { ...storedBody, customer_token: new TextDecoder().decode(plaintext) };
+}
+
 async function passwordHash(password, salt, iterations = PASSWORD_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({
@@ -804,8 +851,12 @@ async function handle(request, env) {
         if (existing.payload_hash !== payloadHash)
           return response({ error: "Idempotency key was already used with a different submission." }, 409, cors);
         let cached;
-        try { cached = JSON.parse(existing.response_json); }
-        catch { return response({ error: "Could not read saved submission result." }, 500, cors); }
+        try {
+          cached = await restoreIdempotencyResult(JSON.parse(existing.response_json), env);
+        } catch (error) {
+          console.error("Could not restore idempotency result:", error?.message || "unknown error");
+          return response({ error: "Could not read saved submission result." }, 500, cors);
+        }
         return response(cached, 201, cors);
       }
     }
@@ -819,6 +870,8 @@ async function handle(request, env) {
     const resultBody = { ok: true, id, created_at: createdAt, tags, priority, customer_token: customerToken };
 
     try {
+      // Encrypt the bearer token before it can enter the persistent idempotency cache.
+      const idempotencyBody = keyHash ? await protectIdempotencyResult(resultBody, env) : null;
       if (!keyHash) {
         await env.DB.prepare(
           "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at, customer_token_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)"
@@ -832,7 +885,7 @@ async function handle(request, env) {
           ).bind(id, projectId, type, rating, text, email, page, JSON.stringify(tags), priority, createdAt, customerTokenHash, projectId, keyHash),
           env.DB.prepare(
             "INSERT OR IGNORE INTO feedback_idempotency (project_id, key_hash, payload_hash, feedback_id, response_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-          ).bind(projectId, keyHash, payloadHash, id, JSON.stringify(resultBody), createdAt, expiresAt)
+          ).bind(projectId, keyHash, payloadHash, id, JSON.stringify(idempotencyBody), createdAt, expiresAt)
         ]);
         const stored = await env.DB.prepare(
           "SELECT payload_hash, response_json FROM feedback_idempotency WHERE project_id = ? AND key_hash = ? LIMIT 1"
@@ -840,7 +893,8 @@ async function handle(request, env) {
         if (!stored) throw new Error("Idempotency record was not stored");
         if (stored.payload_hash !== payloadHash)
           return response({ error: "Idempotency key was already used with a different submission." }, 409, cors);
-        return response(JSON.parse(stored.response_json), 201, cors);
+        const restored = await restoreIdempotencyResult(JSON.parse(stored.response_json), env);
+        return response(restored, 201, cors);
       }
     } catch (error) {
       console.error("Feedback save failed:", error?.message || "unknown error");
