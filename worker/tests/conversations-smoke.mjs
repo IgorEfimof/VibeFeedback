@@ -53,8 +53,9 @@ try {
   const saved = await submission.json();
   assert.ok(saved.customer_token && saved.customer_token.length >= 40, "Submission must return a high-entropy private thread token");
 
-  const publicUrl = "/api/public/feedback-thread?token=" + encodeURIComponent(saved.customer_token);
-  const initialThread = await request(publicUrl);
+  const publicUrl = "/api/public/feedback-thread";
+  const customerTokenHeaders = { "X-Customer-Thread-Token": saved.customer_token };
+  const initialThread = await request(publicUrl, { headers: customerTokenHeaders });
   assert.equal(initialThread.status, 200);
   const initialBody = await initialThread.json();
   assert.equal(initialBody.thread.feedback.text, "Can I receive a reply without sharing my email?");
@@ -76,7 +77,7 @@ try {
   });
   assert.equal(teamReply.status, 201, await teamReply.clone().text());
 
-  const customerView = await request(publicUrl);
+  const customerView = await request(publicUrl, { headers: customerTokenHeaders });
   const customerViewBody = await customerView.json();
   assert.equal(customerView.status, 200);
   assert.equal(customerViewBody.thread.replies.length, 1);
@@ -84,7 +85,7 @@ try {
 
   const customerReply = await request(publicUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...customerTokenHeaders },
     body: JSON.stringify({ message: "Thank you, I will wait for your update." })
   });
   assert.equal(customerReply.status, 201, await customerReply.clone().text());
@@ -103,7 +104,9 @@ try {
   assert.equal(backlogBody.items.find(item => item.id === saved.id).reply_count, 2,
     "Backlog must expose the current reply count for each feedback item");
 
-  const invalidToken = await request("/api/public/feedback-thread?token=not-a-valid-secret");
+  const invalidToken = await request("/api/public/feedback-thread", {
+    headers: { "X-Customer-Thread-Token": "not-a-valid-secret" }
+  });
   assert.equal(invalidToken.status, 404, "Invalid private thread tokens must not reveal feedback");
 } finally {
   if (account && auth) {
