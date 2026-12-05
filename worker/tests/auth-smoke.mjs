@@ -157,7 +157,10 @@ const repeatedSubmission = await request("/api/feedback", {
   body: JSON.stringify(firstPayload)
 });
 assert.equal(repeatedSubmission.status, 201, "A retry with the same key should return the original success");
-assert.equal((await repeatedSubmission.json()).id, firstSubmissionBody.id, "A retry must return the original feedback ID");
+const repeatedSubmissionBody = await repeatedSubmission.json();
+assert.equal(repeatedSubmissionBody.id, firstSubmissionBody.id, "A retry must return the original feedback ID");
+assert.equal(repeatedSubmissionBody.customer_token, firstSubmissionBody.customer_token, "A retry must restore the exact original customer thread token");
+assert.ok(firstSubmissionBody.customer_token, "A successful feedback submission must return its customer thread token");
 
 const conflictingRetry = await request("/api/feedback", {
   method: "POST",
@@ -165,6 +168,14 @@ const conflictingRetry = await request("/api/feedback", {
   body: JSON.stringify({ ...firstPayload, text: "Different payload using the same key" })
 });
 assert.equal(conflictingRetry.status, 409, "Reusing a key with a different payload must be rejected");
+
+const weakIdempotencyKey = "legacy_" + randomUUID().slice(0, 12);
+const weakKeySubmission = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": weakIdempotencyKey },
+  body: JSON.stringify({ ...firstPayload, text: "Weak idempotency keys must not create bearer tokens" })
+});
+assert.equal(weakKeySubmission.status, 400, "New submissions must reject non-random legacy idempotency keys");
 
 for (let index = 1; index < 20; index += 1) {
   const accepted = await request("/api/feedback", {

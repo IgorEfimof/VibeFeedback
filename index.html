@@ -723,7 +723,7 @@ let accountInviteLink='';
 let ui={tab:'demo',search:'',type:'all',priority:'all',dragId:null};
 
 /* ===== Утилиты ===== */
-const uid=function(){return 'fb_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)};
+const uid=function(){return 'fb_'+crypto.randomUUID()};
 const esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 const cut=function(s,n){s=String(s==null?'':s);return s.length>n?s.slice(0,n)+'…':s};
 function txt(id,v){const el=document.getElementById(id);if(el)el.textContent=v}
@@ -802,8 +802,17 @@ async function addFeedback(d){
   const pendingEntries=Object.entries(pendingKeys).slice(-20);
   try{localStorage.setItem('vf_pending_feedback_keys',JSON.stringify(Object.fromEntries(pendingEntries)))}catch(error){}
   localIt.idempotencyKey=idempotencyKey;
-  const response=await fetch(API_BASE+'/api/feedback',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify(payload)});
-  const result=await response.json().catch(function(){return {}});
+  let response=await fetch(API_BASE+'/api/feedback',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify(payload)});
+  let result=await response.json().catch(function(){return {}});
+  // Upgrade legacy browser retry keys only when the server confirms no matching
+  // idempotency record exists and the old key format is no longer accepted.
+  if(response.status===400&&result.error==='New Idempotency-Key values must be random UUID v4 values.'){
+   idempotencyKey=uid();pendingKeys[payloadSignature]=idempotencyKey;
+   try{localStorage.setItem('vf_pending_feedback_keys',JSON.stringify(pendingKeys))}catch(error){}
+   localIt.idempotencyKey=idempotencyKey;
+   response=await fetch(API_BASE+'/api/feedback',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify(payload)});
+   result=await response.json().catch(function(){return {}});
+  }
   if(!response.ok||!result.ok)throw new Error(result.error||'Server error');
   localIt.id=result.id||localIt.id;
   localIt.ts=result.created_at?Date.parse(result.created_at):localIt.ts;
