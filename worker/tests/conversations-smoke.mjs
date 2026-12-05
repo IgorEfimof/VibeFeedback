@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 const base = process.env.VF_TEST_BASE_URL || "http://127.0.0.1:8787";
 const origin = process.env.VF_TEST_ORIGIN || "https://vibefeedback.pages.dev";
 const email = `conversation-${randomUUID()}@example.com`;
+const testIp = `198.51.100.${1 + (parseInt(randomUUID().slice(0, 2), 16) % 254)}`;
 const password = "VibeFeedback-Conversation-Test-2026!";
 
 async function request(path, options = {}) {
@@ -11,7 +12,7 @@ async function request(path, options = {}) {
     ...options,
     headers: {
       Origin: origin,
-      "CF-Connecting-IP": "198.51.100.77",
+      "CF-Connecting-IP": testIp,
       ...(options.headers || {})
     }
   });
