@@ -52,8 +52,12 @@ jobs:
           npx --yes wrangler@4 d1 migrations apply vibefeedback-db --local
           npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --log-level error > /tmp/vibefeedback-worker.log 2>&1 &
           worker_pid=$!
+          # Local smoke tests need the same server-side secret used to derive the
+          # idempotency encryption key. Generate it only for this ephemeral Worker.
+          printf 'ADMIN_API_KEY=%s\n' "$(openssl rand -hex 32)" > .dev.vars
           cleanup() {
             kill "$worker_pid" 2>/dev/null || true
+            rm -f .dev.vars
           }
           trap cleanup EXIT
           ready=0
