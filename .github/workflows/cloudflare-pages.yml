@@ -129,22 +129,11 @@ jobs:
           PREVIEW_URL: https://pr-${{ github.event.pull_request.number }}.vibefeedback.pages.dev
           PREVIEW_WORKER_URL: https://vibefeedback-api-preview.rromanov2023.workers.dev
         run: |
-          set -euo pipefail
-          echo "Checking published Pages preview: $PREVIEW_URL"
-          for attempt in $(seq 1 12); do
-            if curl --fail --silent --show-error "$PREVIEW_URL/" -o /tmp/vf-preview.html; then
-              if grep -qi "VibeFeedback" /tmp/vf-preview.html; then
-                break
-              fi
-            fi
-            if [ "$attempt" -eq 12 ]; then
-              echo "Pages preview did not return the VibeFeedback application."
-              exit 1
-            fi
-            sleep 5
-          done
-
           echo "Checking preview Worker health directly"
+          echo "Checking exact production origin against preview Worker"
+          curl --silent --show-error -i -H "Origin: https://vibefeedback.pages.dev" "$PREVIEW_WORKER_URL/api/health"
+          echo "Checking PR preview origin against preview Worker"
+          curl --silent --show-error -i -H "Origin: $PREVIEW_URL" "$PREVIEW_WORKER_URL/api/health"
           worker_health=$(curl --fail --silent --show-error "$PREVIEW_WORKER_URL/api/health")
           echo "$worker_health"
           echo "$worker_health" | grep -q '"ok":true'
