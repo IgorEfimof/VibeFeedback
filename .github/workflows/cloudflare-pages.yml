@@ -9,6 +9,7 @@ on:
       - "index.html"
       - "product.html"
       - "functions/**"
+      - "_worker.js"
       - "worker/**"
 
 permissions:
@@ -33,7 +34,7 @@ jobs:
       - name: Validate application, Pages Function, and Worker JavaScript
         run: |
           node --check worker/src/index.js
-          node --check 'functions/api/[[path]].js'
+          node --check _worker.js
           python3 - <<'PY'
           from pathlib import Path
           html = Path("index.html").read_text(encoding="utf-8")
