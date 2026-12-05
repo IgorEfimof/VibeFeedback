@@ -692,7 +692,7 @@ async function handle(request, env) {
     ).bind(user.user_id).all();
     const projects = projectsResult.results || [];
     const feedbackResult = await env.DB.prepare(
-      "SELECT f.id, f.project_id, p.name AS project_name, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at FROM feedback f JOIN projects p ON p.id = f.project_id WHERE p.owner_user_id = ? ORDER BY f.created_at ASC"
+      "SELECT f.id, f.project_id, p.name AS project_name, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.assignee_user_id, f.created_at FROM feedback f JOIN projects p ON p.id = f.project_id WHERE p.owner_user_id = ? ORDER BY f.created_at ASC"
     ).bind(user.user_id).all();
     const feedback = (feedbackResult.results || []).map(row => {
       let tags = [];
@@ -709,15 +709,14 @@ async function handle(request, env) {
         tags,
         priority: row.priority,
         status: row.status,
+        assignee_user_id: row.assignee_user_id,
         created_at: row.created_at
       };
     });
-    const projectIds = projects.map(project => project.id);
     let replies = [];
     let projectMembers = [];
     let invitations = [];
-    if (projectIds.length) {
-      const placeholders = projectIds.map(() => "?").join(", ");
+    if (projects.length) {
       const repliesResult = await env.DB.prepare(
         `SELECT r.id, r.feedback_id, r.project_id, r.author_type, r.author_label, r.message, r.created_at
          FROM feedback_replies r
