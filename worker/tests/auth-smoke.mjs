@@ -202,6 +202,48 @@ const rateLimitedFeedback = await request("/api/feedback", {
 });
 assert.equal(rateLimitedFeedback.status, 429, "The 21st feedback submission in a 10-minute window should be rate limited");
 
+// Create real conversation records so export assertions verify data, not only empty arrays.
+const teamReply = await request("/api/projects/" + meBody.projects[0].id + "/feedback/" + firstSubmissionBody.id + "/replies", {
+  method: "POST",
+  headers: { Cookie: loginAuth.cookie, "X-CSRF-Token": loginAuth.csrf, "Content-Type": "application/json" },
+  body: JSON.stringify({ message: "Smoke-test team reply included in export" })
+});
+assert.equal(teamReply.status, 201, "Team reply should be created: " + await teamReply.clone().text());
+
+const customerReply = await request("/api/public/feedback-thread", {
+  method: "POST",
+  headers: { "X-Customer-Thread-Token": firstSubmissionBody.customer_token, "Content-Type": "application/json" },
+  body: JSON.stringify({ message: "Smoke-test customer reply included in export" })
+});
+assert.equal(customerReply.status, 201, "Customer reply should be created: " + await customerReply.clone().text());
+
+// Create and accept a real invitation to verify invitation metadata and member export.
+const collaboratorEmail = "collaborator-" + randomUUID() + "@example.com";
+const collaboratorRegistration = await request("/api/auth/register", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email: collaboratorEmail, password })
+});
+assert.equal(collaboratorRegistration.status, 201, "Collaborator test account should register");
+const collaboratorAuth = authCookies(collaboratorRegistration);
+
+const invitation = await request("/api/projects/" + meBody.projects[0].id + "/invitations", {
+  method: "POST",
+  headers: { Cookie: loginAuth.cookie, "X-CSRF-Token": loginAuth.csrf, "Content-Type": "application/json" },
+  body: JSON.stringify({})
+});
+assert.equal(invitation.status, 201, "Project invitation should be created: " + await invitation.clone().text());
+const invitationBody = await invitation.json();
+const invitationToken = new URL(invitationBody.invite_url).searchParams.get("invite");
+assert.ok(invitationToken, "Invitation URL should contain a one-time token");
+
+const acceptedInvitation = await request("/api/invitations/accept", {
+  method: "POST",
+  headers: { Cookie: collaboratorAuth.cookie, "X-CSRF-Token": collaboratorAuth.csrf, "Content-Type": "application/json" },
+  body: JSON.stringify({ token: invitationToken })
+});
+assert.equal(acceptedInvitation.status, 200, "Collaborator should accept invitation: " + await acceptedInvitation.clone().text());
+
 const accountExport = await request("/api/auth/export", {
   headers: { Cookie: loginAuth.cookie }
 });
@@ -216,10 +258,18 @@ assert.equal(exportBody.projects.length, 1);
 assert.equal(exportBody.feedback.length, 20, "Export should include this account's project feedback");
 assert.ok(exportBody.feedback.every(item => item.project_id === exportBody.projects[0].id));
 assert.ok(Array.isArray(exportBody.replies), "Export should include conversation replies");
+assert.equal(exportBody.replies.length, 2, "Export should include both team and customer replies");
+assert.ok(exportBody.replies.some(reply => reply.author_type === "team" && reply.message === "Smoke-test team reply included in export"));
+assert.ok(exportBody.replies.some(reply => reply.author_type === "customer" && reply.message === "Smoke-test customer reply included in export"));
 assert.ok(Array.isArray(exportBody.project_members), "Export should include project member records");
+assert.equal(exportBody.project_members.length, 2, "Export should include owner and accepted collaborator");
+assert.ok(exportBody.project_members.some(member => member.email === collaboratorEmail && member.role === "member"));
 assert.ok(Array.isArray(exportBody.project_invitations), "Export should include invitation metadata");
-assert.ok(Array.isArray(exportBody.memberships), "Export should include the account's memberships");
-assert.equal(exportBody.memberships.length, 1, "Export should include the account's owner membership");
+assert.equal(exportBody.project_invitations.length, 1, "Export should include the created project invitation");
+assert.ok(exportBody.project_invitations[0].accepted_at, "Exported invitation should include its accepted timestamp");
+assert.ok(!Object.hasOwn(exportBody.project_invitations[0], "token_hash"), "Invitation export must not include token hashes");
+assert.ok(Array.isArray(exportBody.memberships), "Export should include user memberships");
+assert.equal(exportBody.memberships.length, 1, "Export should include the account owner membership");
 assert.ok(!JSON.stringify(exportBody).includes("customer_token"));
 assert.ok(!JSON.stringify(exportBody).includes("session_token"));
 assert.ok(!JSON.stringify(exportBody).includes("password_hash"));
