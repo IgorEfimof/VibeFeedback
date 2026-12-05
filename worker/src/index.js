@@ -711,12 +711,14 @@ async function handle(request, env) {
 
 
   if (url.pathname === "/api/feedback" && request.method === "POST") {
-    const length = Number(request.headers.get("Content-Length") || 0);
-    if (length > 20000) return response({ error: "Request is too large" }, 413, cors);
-
-    let body;
-    try { body = await request.json(); }
-    catch { return response({ error: "Invalid JSON" }, 400, cors); }
+    // Read through the bounded JSON parser so chunked requests cannot bypass
+    // the public endpoint's payload limit by omitting Content-Length.
+    const parsed = await parseJson(request);
+    if (!parsed.ok) {
+      const tooLarge = parsed.error === "Request is too large";
+      return response({ error: parsed.error }, tooLarge ? 413 : 400, cors);
+    }
+    const body = parsed.value;
 
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const type = VALID_TYPES.has(body.type) ? body.type : null;
