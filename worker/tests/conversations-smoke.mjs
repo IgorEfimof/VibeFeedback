@@ -69,6 +69,15 @@ try {
   const initialBody = await initialThread.json();
   assert.equal(initialBody.thread.feedback.text, "Can I receive a reply without sharing my email?");
   assert.equal(initialBody.thread.replies.length, 0);
+
+  // The public read endpoint is rate-limited independently from customer replies.
+  let lastThreadRead;
+  for (let index = 0; index < 60; index += 1) {
+    lastThreadRead = await request(publicUrl, { headers: customerTokenHeaders });
+    assert.equal(lastThreadRead.status, 200, "The first 60 customer thread reads should be allowed");
+  }
+  const limitedThreadRead = await request(publicUrl, { headers: customerTokenHeaders });
+  assert.equal(limitedThreadRead.status, 429, "The 61st customer thread read in a 10-minute window should be rate limited");
   assert.ok(!JSON.stringify(initialBody).includes(email), "Public thread must not expose customer email");
 
   const teamUrl = `/api/projects/${encodeURIComponent(account.project.id)}/feedback/${encodeURIComponent(saved.id)}/replies`;
