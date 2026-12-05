@@ -163,10 +163,44 @@ async function parseJson(request) {
   const contentType = request.headers.get("Content-Type") || "";
   if (!contentType.toLowerCase().includes("application/json"))
     return { ok: false, error: "Content-Type must be application/json" };
-  let raw;
-  try { raw = await request.text(); } catch { return { ok: false, error: "Invalid request body" }; }
-  if (new TextEncoder().encode(raw).byteLength > 12000)
+
+  const maxBytes = 12000;
+  const contentLength = request.headers.get("Content-Length");
+  if (contentLength && /^\\d+$/.test(contentLength) && Number(contentLength) > maxBytes)
     return { ok: false, error: "Request is too large" };
+
+  let raw = "";
+  let reader;
+  try {
+    reader = request.body?.getReader();
+    if (reader) {
+      const chunks = [];
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel();
+          return { ok: false, error: "Request is too large" };
+        }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      raw = new TextDecoder().decode(bytes);
+    }
+  } catch {
+    try { await reader?.cancel(); } catch {}
+    return { ok: false, error: "Invalid request body" };
+  } finally {
+    try { reader?.releaseLock(); } catch {}
+  }
+
   try {
     const value = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value))
