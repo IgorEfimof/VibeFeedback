@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 const base = process.env.VF_TEST_BASE_URL || "http://127.0.0.1:8787";
 const origin = process.env.VF_TEST_ORIGIN || "https://vibefeedback.pages.dev";
 const email = `conversation-${randomUUID()}@example.com`;
-const testIp = `198.51.100.${1 + (parseInt(randomUUID().slice(0, 2), 16) % 254)}`;
+let testIp = `198.51.100.${1 + (parseInt(randomUUID().slice(0, 2), 16) % 254)}`;
 const password = "VibeFeedback-Conversation-Test-2026!";
 
 async function request(path, options = {}) {
@@ -95,6 +95,8 @@ try {
   });
   assert.equal(teamReply.status, 201, await teamReply.clone().text());
 
+  // The read-limit check intentionally exhausts this IP; use a fresh IP for the reply visibility check.
+  testIp = `198.51.100.${1 + (parseInt(randomUUID().slice(0, 2), 16) % 254)}`;
   const customerView = await request(publicUrl, { headers: customerTokenHeaders });
   const customerViewBody = await customerView.json();
   assert.equal(customerView.status, 200);
