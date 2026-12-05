@@ -7,13 +7,15 @@ on:
     paths:
       - ".github/workflows/cloudflare-pages.yml"
       - "index.html"
+      - "product.html"
       - "functions/**"
       - "worker/**"
   pull_request:
-    branches: [main]
+    branches: [main, feature/pilot-ready-product-page]
     paths:
       - ".github/workflows/cloudflare-pages.yml"
       - "index.html"
+      - "product.html"
       - "functions/**"
       - "worker/**"
 
