@@ -21,10 +21,10 @@ assert.match(snippet, /loading="lazy"/);
 console.log("Project-specific embed snippet smoke test passed.");
 
 
-const addFeedbackMatch = html.match(
-  /async function addFeedback\(d\)\\s*\\{[\\s\\S]*?\\n\\}\\n\\n\\/\\* ===== Формы/
-);
-assert.ok(addFeedbackMatch, "addFeedback must exist");
+const addFeedbackStart = html.indexOf("async function addFeedback(d){");
+const addFeedbackEnd = html.indexOf("\n}\n\n/* ===== Формы", addFeedbackStart);
+assert.ok(addFeedbackStart >= 0 && addFeedbackEnd > addFeedbackStart, "addFeedback must exist");
+const addFeedbackSource = html.slice(addFeedbackStart, addFeedbackEnd + 2);
 
 let submittedPayload;
 let submittedHeaders;
@@ -70,7 +70,7 @@ const submissionContext = {
   Number
 };
 vm.createContext(submissionContext);
-vm.runInContext(addFeedbackMatch[0].replace(/\\n\\n\\/\\* ===== Формы[\\s\\S]*$/, ""), submissionContext);
+vm.runInContext(addFeedbackSource, submissionContext);
 const savedFeedback = await vm.runInContext(
   'addFeedback({type:"idea",rating:5,text:"A real embedded form submission",email:"",page:"Форма"})',
   submissionContext
