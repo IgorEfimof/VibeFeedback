@@ -210,10 +210,18 @@ assert.match(accountExport.headers.get("content-disposition") || "", /attachment
 assert.equal(accountExport.headers.get("cache-control"), "no-store");
 const exportBody = await accountExport.json();
 assert.equal(exportBody.format, "vibefeedback-account-export");
+assert.equal(exportBody.version, 2, "Account export should use the complete export schema");
 assert.equal(exportBody.account.email, email);
 assert.equal(exportBody.projects.length, 1);
 assert.equal(exportBody.feedback.length, 20, "Export should include this account's project feedback");
 assert.ok(exportBody.feedback.every(item => item.project_id === exportBody.projects[0].id));
+assert.ok(Array.isArray(exportBody.replies), "Export should include conversation replies");
+assert.ok(Array.isArray(exportBody.project_members), "Export should include project member records");
+assert.ok(Array.isArray(exportBody.project_invitations), "Export should include invitation metadata");
+assert.ok(Array.isArray(exportBody.memberships), "Export should include the account's memberships");
+assert.equal(exportBody.memberships.length, 1, "Export should include the account's owner membership");
+assert.ok(!JSON.stringify(exportBody).includes("customer_token"));
+assert.ok(!JSON.stringify(exportBody).includes("session_token"));
 assert.ok(!JSON.stringify(exportBody).includes("password_hash"));
 assert.ok(!JSON.stringify(exportBody).includes("password_salt"));
 assert.ok(!JSON.stringify(exportBody).includes("token_hash"));
