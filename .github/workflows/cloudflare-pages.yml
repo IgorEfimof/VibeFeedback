@@ -50,13 +50,10 @@ jobs:
         working-directory: worker
         run: |
           npx --yes wrangler@4 d1 migrations apply vibefeedback-db --local
-          # Ephemeral local secret for encryption tests; never committed or uploaded.
-          printf 'ADMIN_API_KEY=%s\n' "$(openssl rand -hex 32)" > .dev.vars
           npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --log-level error > /tmp/vibefeedback-worker.log 2>&1 &
           worker_pid=$!
           cleanup() {
             kill "$worker_pid" 2>/dev/null || true
-            rm -f .dev.vars
           }
           trap cleanup EXIT
           ready=0
@@ -81,7 +78,7 @@ jobs:
             exit 1
           fi
           npx --yes wrangler@4 d1 execute vibefeedback-db --local --command "SELECT response_json FROM feedback_idempotency ORDER BY created_at DESC LIMIT 1;" --json > /tmp/vibefeedback-idempotency.json
-          grep -q '"customer_token_encrypted"' /tmp/vibefeedback-idempotency.json
+          grep -q '"customer_token_version": 2' /tmp/vibefeedback-idempotency.json
           if grep -q '"customer_token":' /tmp/vibefeedback-idempotency.json; then
             echo "Plaintext customer token found in idempotency storage."
             exit 1
