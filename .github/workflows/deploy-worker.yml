@@ -28,3 +28,10 @@ jobs:
         run: |
           npx --yes wrangler@4 d1 migrations apply vibefeedback-db --remote
           npx --yes wrangler@4 deploy
+      - name: Verify production API health
+        env:
+          API_URL: https://vibefeedback-api.rromanov2023.workers.dev
+        run: |
+          health=$(curl --fail --silent --show-error --retry 8 --retry-delay 2 --retry-all-errors "$API_URL/api/health")
+          echo "$health"
+          echo "$health" | grep -q '"ok":true'
