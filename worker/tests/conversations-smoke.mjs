@@ -55,6 +55,15 @@ try {
 
   const publicUrl = "/api/public/feedback-thread";
   const customerTokenHeaders = { "X-Customer-Thread-Token": saved.customer_token };
+  const threadPreflight = await request(publicUrl, {
+    method: "OPTIONS",
+    headers: {
+      "Access-Control-Request-Method": "GET",
+      "Access-Control-Request-Headers": "x-customer-thread-token"
+    }
+  });
+  assert.equal(threadPreflight.status, 204, "Customer token header must pass CORS preflight");
+  assert.match(threadPreflight.headers.get("Access-Control-Allow-Headers") || "", /X-Customer-Thread-Token/i);
   const initialThread = await request(publicUrl, { headers: customerTokenHeaders });
   assert.equal(initialThread.status, 200);
   const initialBody = await initialThread.json();
