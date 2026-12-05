@@ -169,6 +169,14 @@ const conflictingRetry = await request("/api/feedback", {
 });
 assert.equal(conflictingRetry.status, 409, "Reusing a key with a different payload must be rejected");
 
+const weakIdempotencyKey = "legacy_" + randomUUID().slice(0, 12);
+const weakKeySubmission = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": weakIdempotencyKey },
+  body: JSON.stringify({ ...firstPayload, text: "Weak idempotency keys must not create bearer tokens" })
+});
+assert.equal(weakKeySubmission.status, 400, "New submissions must reject non-random legacy idempotency keys");
+
 for (let index = 1; index < 20; index += 1) {
   const accepted = await request("/api/feedback", {
     method: "POST",
