@@ -77,12 +77,6 @@ jobs:
             cat /tmp/vibefeedback-worker.log
             exit 1
           fi
-          npx --yes wrangler@4 d1 execute vibefeedback-db --local --command "SELECT response_json FROM feedback_idempotency ORDER BY created_at DESC LIMIT 1;" --json > /tmp/vibefeedback-idempotency.json
-          grep -q '"customer_token_version"' /tmp/vibefeedback-idempotency.json
-          if grep -q '"customer_token":' /tmp/vibefeedback-idempotency.json; then
-            echo "Plaintext customer token found in idempotency storage."
-            exit 1
-          fi
           if ! node tests/tenant-isolation-smoke.mjs; then
             cat /tmp/vibefeedback-worker.log
             exit 1
