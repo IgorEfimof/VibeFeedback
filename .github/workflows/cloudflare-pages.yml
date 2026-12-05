@@ -128,6 +128,10 @@ jobs:
           PREVIEW_WORKER_URL: https://vibefeedback-api-preview.rromanov2023.workers.dev
         run: |
           echo "Checking preview Worker health directly"
+          echo "Checking exact production origin against preview Worker"
+          curl --silent --show-error -i -H "Origin: https://vibefeedback.pages.dev" "$PREVIEW_WORKER_URL/api/health"
+          echo "Checking PR preview origin against preview Worker"
+          curl --silent --show-error -i -H "Origin: $PREVIEW_URL" "$PREVIEW_WORKER_URL/api/health"
           worker_health=$(curl --fail --silent --show-error "$PREVIEW_WORKER_URL/api/health")
           echo "$worker_health"
           echo "$worker_health" | grep -q '"ok":true'
