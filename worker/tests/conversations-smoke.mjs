@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 const base = process.env.VF_TEST_BASE_URL || "http://127.0.0.1:8787";
 const origin = process.env.VF_TEST_ORIGIN || "https://vibefeedback.pages.dev";
 const email = `conversation-${randomUUID()}@example.com`;
+let testIp = `198.51.100.${1 + (parseInt(randomUUID().slice(0, 2), 16) % 254)}`;
 const password = "VibeFeedback-Conversation-Test-2026!";
 
 async function request(path, options = {}) {
@@ -11,7 +12,7 @@ async function request(path, options = {}) {
     ...options,
     headers: {
       Origin: origin,
-      "CF-Connecting-IP": "198.51.100.77",
+      "CF-Connecting-IP": testIp,
       ...(options.headers || {})
     }
   });
@@ -69,6 +70,14 @@ try {
   const initialBody = await initialThread.json();
   assert.equal(initialBody.thread.feedback.text, "Can I receive a reply without sharing my email?");
   assert.equal(initialBody.thread.replies.length, 0);
+
+  // The initial read above is request 1; requests 2–60 must also be allowed.
+  for (let index = 0; index < 59; index += 1) {
+    const threadRead = await request(publicUrl, { headers: customerTokenHeaders });
+    assert.equal(threadRead.status, 200, "The first 60 customer thread reads should be allowed");
+  }
+  const limitedThreadRead = await request(publicUrl, { headers: customerTokenHeaders });
+  assert.equal(limitedThreadRead.status, 429, "The 61st customer thread read in a 10-minute window should be rate limited");
   assert.ok(!JSON.stringify(initialBody).includes(email), "Public thread must not expose customer email");
 
   const teamUrl = `/api/projects/${encodeURIComponent(account.project.id)}/feedback/${encodeURIComponent(saved.id)}/replies`;
@@ -86,6 +95,8 @@ try {
   });
   assert.equal(teamReply.status, 201, await teamReply.clone().text());
 
+  // The read-limit check intentionally exhausts this IP; use a fresh IP for the reply visibility check.
+  testIp = `198.51.100.${1 + (parseInt(randomUUID().slice(0, 2), 16) % 254)}`;
   const customerView = await request(publicUrl, { headers: customerTokenHeaders });
   const customerViewBody = await customerView.json();
   assert.equal(customerView.status, 200);
