@@ -54,6 +54,23 @@ const oversizedFeedback = await request("/api/feedback", {
 });
 assert.equal(oversizedFeedback.status, 413, "Public feedback must reject oversized JSON bodies");
 
+const chunkedOversizedFeedback = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(JSON.stringify({
+        type: "idea",
+        rating: 5,
+        text: "x".repeat(13000)
+      })));
+      controller.close();
+    }
+  }),
+  duplex: "half"
+});
+assert.equal(chunkedOversizedFeedback.status, 413, "Public feedback must reject oversized chunked bodies without Content-Length");
+
 const unauthenticatedExport = await request("/api/auth/export");
 assert.equal(unauthenticatedExport.status, 401, "Data export must require authentication");
 
