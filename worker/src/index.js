@@ -408,7 +408,10 @@ async function createTeamReply(request, env, cors, projectId, feedbackId) {
 }
 
 async function getPublicFeedbackThread(request, env, cors) {
-  const url = new URL(request.url);
+  // The thread token is a bearer credential. Limit reads as well as writes so
+  // a leaked token cannot be used for unbounded polling or data extraction.
+  if (await rateLimited(request, env, "customer-thread-read", 60, 600))
+    return response({ error: "Слишком много запросов к переписке. Попробуйте позже." }, 429, cors);
   const token = request.headers.get("X-Customer-Thread-Token") || "";
   if (token.length < 30 || token.length > 100)
     return response({ error: "Ссылка на переписку недействительна." }, 404, cors);
