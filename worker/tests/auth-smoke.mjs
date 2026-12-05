@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 const base = process.env.VF_TEST_BASE_URL || "http://127.0.0.1:8787";
-const origin = "https://vibefeedback.pages.dev";
+const origin = process.env.VF_TEST_ORIGIN || "https://vibefeedback.pages.dev";
 const email = `smoke-${randomUUID()}@example.com`;
 const password = "VibeFeedback-Test-2026!";
 

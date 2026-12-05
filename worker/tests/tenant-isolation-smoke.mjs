@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
 const base = process.env.VF_TEST_BASE_URL || "http://127.0.0.1:8787";
-const origin = "https://vibefeedback.pages.dev";
+const origin = process.env.VF_TEST_ORIGIN || "https://vibefeedback.pages.dev";
 
 async function request(path, options = {}) {
   return fetch(base + path, {
@@ -204,6 +204,19 @@ try {
   );
   assert.equal(crossDelete.status, 404, "Tenant A must not delete tenant B's feedback");
 
+  const inviteWithoutCsrf = await request(
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/invitations`,
+    {
+      method: "POST",
+      headers: {
+        Cookie: tenantA.auth.cookie,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({})
+    }
+  );
+  assert.equal(inviteWithoutCsrf.status, 403, "Creating a project invitation must require CSRF validation");
+
   const createInvite = await request(
     `/api/projects/${encodeURIComponent(tenantA.project.id)}/invitations`,
     {
@@ -233,6 +246,20 @@ try {
   assert.equal(acceptInvite.status, 200, `Invited account should join the project: ${await acceptInvite.clone().text()}`);
   const acceptedBody = await acceptInvite.json();
   assert.equal(acceptedBody.project.id, tenantA.project.id);
+
+  const memberInviteAttempt = await request(
+    `/api/projects/${encodeURIComponent(tenantA.project.id)}/invitations`,
+    {
+      method: "POST",
+      headers: {
+        Cookie: tenantB.auth.cookie,
+        "X-CSRF-Token": tenantB.auth.csrf,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({})
+    }
+  );
+  assert.equal(memberInviteAttempt.status, 403, "A regular project member must not invite additional members");
 
   const sharedProjects = await request("/api/auth/me", {
     headers: { Cookie: tenantB.auth.cookie }

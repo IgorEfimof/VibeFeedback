@@ -37,7 +37,7 @@ function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-CSRF-Token, Idempotency-Key",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-CSRF-Token, Idempotency-Key, X-Customer-Thread-Token",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -375,7 +375,7 @@ async function createTeamReply(request, env, cors, projectId, feedbackId) {
 
 async function getPublicFeedbackThread(request, env, cors) {
   const url = new URL(request.url);
-  const token = url.searchParams.get("token") || "";
+  const token = request.headers.get("X-Customer-Thread-Token") || "";
   if (token.length < 30 || token.length > 100)
     return response({ error: "Ссылка на переписку недействительна." }, 404, cors);
   const tokenHash = await sha256(token);
@@ -401,7 +401,7 @@ async function createCustomerReply(request, env, cors) {
   if (await rateLimited(request, env, "customer-reply", 12, 600))
     return response({ error: "Слишком много сообщений. Попробуйте позже." }, 429, cors);
   const url = new URL(request.url);
-  const token = url.searchParams.get("token") || "";
+  const token = request.headers.get("X-Customer-Thread-Token") || "";
   if (token.length < 30 || token.length > 100)
     return response({ error: "Ссылка на переписку недействительна." }, 404, cors);
   const parsed = await parseJson(request);
