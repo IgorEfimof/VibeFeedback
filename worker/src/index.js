@@ -401,7 +401,7 @@ async function listProjectFeedback(request, env, cors, projectId) {
   const url = new URL(request.url);
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 100)));
   const result = await env.DB.prepare(
-    "SELECT f.id, f.project_id, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at, f.assignee_user_id, u.email AS assignee_email, (SELECT COUNT(*) FROM feedback_replies r WHERE r.feedback_id = f.id) AS reply_count FROM feedback f LEFT JOIN users u ON u.id = f.assignee_user_id WHERE f.project_id = ? ORDER BY f.created_at DESC LIMIT ?"
+    "SELECT f.id, f.project_id, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at, f.assignee_user_id, u.email AS assignee_email, (SELECT COUNT(*) FROM feedback_replies r WHERE r.feedback_id = f.id) AS reply_count, (SELECT r.author_type FROM feedback_replies r WHERE r.feedback_id = f.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS last_reply_author_type FROM feedback f LEFT JOIN users u ON u.id = f.assignee_user_id WHERE f.project_id = ? ORDER BY f.created_at DESC LIMIT ?"
   ).bind(access.project.id, limit).all();
   const items = (result.results || []).map(row => ({
     ...row,
@@ -417,7 +417,7 @@ async function listAccountInbox(request, env, cors) {
   const requestedLimit = Number(url.searchParams.get("limit") || 200);
   const limit = Number.isFinite(requestedLimit) ? Math.min(500, Math.max(1, Math.trunc(requestedLimit))) : 200;
   const result = await env.DB.prepare(
-    "SELECT f.id, f.project_id, p.name AS project_name, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at, f.assignee_user_id, u.email AS assignee_email, (SELECT COUNT(*) FROM feedback_replies r WHERE r.feedback_id = f.id) AS reply_count FROM feedback f JOIN projects p ON p.id = f.project_id JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = ? AND pm.status = 'active' LEFT JOIN users u ON u.id = f.assignee_user_id WHERE p.archived_at IS NULL ORDER BY f.created_at DESC LIMIT ?"
+    "SELECT f.id, f.project_id, p.name AS project_name, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at, f.assignee_user_id, u.email AS assignee_email, (SELECT COUNT(*) FROM feedback_replies r WHERE r.feedback_id = f.id) AS reply_count, (SELECT r.author_type FROM feedback_replies r WHERE r.feedback_id = f.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS last_reply_author_type FROM feedback f JOIN projects p ON p.id = f.project_id JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = ? AND pm.status = 'active' LEFT JOIN users u ON u.id = f.assignee_user_id WHERE p.archived_at IS NULL ORDER BY f.created_at DESC LIMIT ?"
   ).bind(user.user_id, limit).all();
   const items = (result.results || []).map(row => ({
     ...row,
