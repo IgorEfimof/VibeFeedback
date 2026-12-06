@@ -51,6 +51,13 @@ assert.equal(pendingBody.projects.length, 0, "Pending customer must not see work
 const pendingInbox = await request("/api/account/inbox", { headers: { Cookie: cookie } });
 assert.equal(pendingInbox.status, 403, "Pending customer must not use the workspace inbox");
 
+const unscopedFeedback = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
+  body: JSON.stringify({ type: "idea", rating: 5, text: "An unscoped submission must not enter the shared default backlog" })
+});
+assert.equal(unscopedFeedback.status, 400, "Public feedback must always be scoped to a specific project");
+
 const pendingProjectCreate = await request("/api/projects", {
   method: "POST",
   headers: { Cookie: cookie, "X-CSRF-Token": csrf, "Content-Type": "application/json" },
