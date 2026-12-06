@@ -986,7 +986,7 @@ function renderAccount(){
    if(!canAddProject)html+='<p class="tiny-note">Лимит подключений по вашему тарифу исчерпан. Для увеличения количества программ свяжитесь с администратором.</p>';
    if(accountState.projects.length){
     html+=accountState.projects.map(function(p){
-     return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Служебный ID: '+esc(p.id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
+     return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Служебный ID: '+esc(p.id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button><button class="btn sm" type="button" data-open-embed="'+esc(p.public_id||'')+'">Получить код подключения</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
     }).join('');
    }else{
     html+='<p class="tiny-note">Пока нет активных проектов.</p>';
@@ -1018,6 +1018,7 @@ function renderAccount(){
  const form=document.getElementById('account-form');
  if(form)form.addEventListener('submit',submitAccountForm);
  root.querySelectorAll('[data-open-personal-backlog]').forEach(function(button){button.addEventListener('click',function(){loadPersonalBacklog(button.dataset.openPersonalBacklog,button.dataset.projectName||'Проект')})});
+ root.querySelectorAll('[data-open-embed]').forEach(function(button){button.addEventListener('click',function(){switchTab('form');const select=document.getElementById('embed-project-select');if(select){select.value=button.dataset.openEmbed;if(typeof select.onchange==='function')select.onchange()}const field=document.getElementById('embed-code');if(field&&field.value){field.focus();field.select();field.setSelectionRange(0,field.value.length);toast('Код подключения выбран — скопируйте его или нажмите «Скопировать код»')}})});
  root.querySelectorAll('[data-create-invite]').forEach(function(button){button.addEventListener('click',function(){createProjectInvite(button.dataset.createInvite)})});
  const copyInvite=document.getElementById('account-copy-invite');
  if(copyInvite)copyInvite.addEventListener('click',copyProjectInvite);
