@@ -2,6 +2,8 @@ name: Deploy VibeFeedback API
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 jobs:
   deploy:
