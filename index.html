@@ -972,7 +972,10 @@ function renderAccount(){
     if(accessState==='active'&&accessExpiry!==null&&Number.isFinite(accessExpiry)&&accessExpiry<=Date.now())accessState='expired';
     const accessStatus=accessState==='expired'?'Срок доступа завершился.':accessState==='suspended'?'Доступ временно приостановлен.':'Аккаунт создан и ожидает подключения.';
     const accessMessage=accessState==='suspended'?'Рабочие функции и отправка отзывов временно отключены. Для возобновления доступа свяжитесь с администратором.':accessState==='expired'?'Рабочие функции и отправка отзывов отключены, поскольку срок подписки завершился. Для продления свяжитесь с администратором.':'Мы подключим VibeFeedback к вашему аккаунту и откроем рабочее пространство после согласования подключения.';
-    html+='<div class="account-alert"><b>'+accessStatus+'</b><p style="margin:8px 0 0">'+accessMessage+'</p><p class="tiny-note" style="margin:8px 0 0">Доступ управляется разработчиком VibeFeedback.</p></div><div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
+     const activationSubject=encodeURIComponent('Подключение VibeFeedback — '+(accountState.user.email||''));
+     const activationBody=encodeURIComponent('Здравствуйте! Прошу согласовать подключение VibeFeedback.\nАккаунт: '+(accountState.user.email||''));
+     const activationContact=accessState==='pending'?'<div class="account-actions"><a class="btn primary" href="mailto:rromanov2023@gmail.com?subject='+activationSubject+'&body='+activationBody+'">Запросить подключение по email</a><a class="btn" href="https://t.me/IgEfR" target="_blank" rel="noopener noreferrer">Написать в Telegram</a></div>':'';
+     html+='<div class="account-alert"><b>'+accessStatus+'</b><p style="margin:8px 0 0">'+accessMessage+'</p><p class="tiny-note" style="margin:8px 0 0">Доступ управляется разработчиком VibeFeedback.</p></div>'+activationContact+'<div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
   }else{
    const planLimit=Math.max(1,Number(accountState.access.max_projects||1));
    const ownedCount=accountState.projects.filter(function(p){return p.member_role==='owner'}).length;
