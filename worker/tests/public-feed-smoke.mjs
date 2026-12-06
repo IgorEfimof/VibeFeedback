@@ -50,4 +50,20 @@ const invalid = await request(path, {
   body: JSON.stringify({ type: "idea", text: "x" })
 });
 assert.equal(invalid.status, 400);
-console.log("Public project feed smoke test passed.");
+
+// The public feed remains readable, but repeated polling is capped per source IP.
+let lastFeedResponse;
+for (let i = 0; i < 58; i++) lastFeedResponse = await request(path);
+assert.equal(lastFeedResponse.status, 200);
+const limitedFeed = await request(path);
+assert.equal(limitedFeed.status, 429, "The 61st public feed read in a 10-minute window must be rate limited");
+
+// The legacy public submission route must be called from an explicitly allowed browser origin.
+const originless = await fetch(base + "/api/feedback", {
+  method: "POST",
+  headers: { "CF-Connecting-IP": "198.51.100.32", "Content-Type": "application/json" },
+  body: JSON.stringify({ project_public_id: account.project.public_id, type: "idea", text: "Origin-less request" })
+});
+assert.equal(originless.status, 403, "Origin-less direct submissions must be rejected");
+
+console.log("Public project feed and API guardrail smoke test passed.");

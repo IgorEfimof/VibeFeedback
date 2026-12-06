@@ -427,6 +427,9 @@ async function listAccountInbox(request, env, cors) {
 }
 
 async function listPublicProjectFeed(request, env, cors, publicId) {
+  // Public feeds are intentionally readable, but cap polling to protect Worker and D1 usage.
+  if (await rateLimited(request, env, "public-project-feed-read", 60, 600))
+    return response({ error: "Слишком много запросов к публичной ленте. Попробуйте позже." }, 429, cors);
   if (!publicId || publicId.length > 100) return response({ error: "Invalid project identifier" }, 400, cors);
   const project = await env.DB.prepare(
     "SELECT id, name FROM projects WHERE public_id = ? AND archived_at IS NULL LIMIT 1"
@@ -967,6 +970,9 @@ async function handle(request, env) {
 
 
   if (url.pathname === "/api/feedback" && request.method === "POST") {
+    // This is a browser-facing public form endpoint. Require a configured origin;
+    // CORS alone is not authentication, but this blocks origin-less direct reuse.
+    if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
     // Read through the bounded JSON parser so chunked requests cannot bypass
     // the public endpoint's payload limit by omitting Content-Length.
     const parsed = await parseJson(request);
