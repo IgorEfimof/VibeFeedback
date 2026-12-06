@@ -56,8 +56,17 @@ jobs:
               raise SystemExit("Inline application script not found")
           script = html[opening + len("<script>"):closing]
           Path("/tmp/vibefeedback-app.js").write_text(script, encoding="utf-8")
+          admin = Path("admin.html").read_text(encoding="utf-8")
+          admin_opening = admin.find("<script>")
+          admin_closing = admin.rfind("</script>")
+          if admin_opening < 0 or admin_closing < admin_opening:
+              raise SystemExit("Admin page script not found")
+          Path("/tmp/vibefeedback-admin.js").write_text(
+              admin[admin_opening + len("<script>"):admin_closing], encoding="utf-8"
+          )
           PY
           node --check /tmp/vibefeedback-app.js
+          node --check /tmp/vibefeedback-admin.js
 
       - name: Smoke-test authentication API against local D1
         working-directory: worker
@@ -166,7 +175,9 @@ jobs:
           page=$(curl --fail --silent --show-error "$PREVIEW_URL/")
           echo "$page" | grep -q 'id="embed-project-select"'
           echo "$page" | grep -q 'id="customer-thread-status"'
-          echo "Published interface contains project embed setup and customer conversation recovery UI."
+          admin_page=$(curl --fail --silent --show-error "$PREVIEW_URL/admin.html")
+          echo "$admin_page" | grep -q 'VibeFeedback — управление клиентами'
+          echo "Published interface includes project embed setup, customer conversations, and protected customer administration."
 
   deploy:
     if: github.event_name != 'pull_request'
