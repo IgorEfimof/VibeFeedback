@@ -2,6 +2,16 @@ name: Deploy VibeFeedback to Cloudflare Pages
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloudflare-pages.yml"
+      - "index.html"
+      - "i18n.js"
+      - "product.html"
+      - "functions/**"
+      - "_worker.js"
+      - "worker/**"
   pull_request:
     branches: [main, feature/pilot-ready-product-page, feature/project-invitations, feature/client-conversations, feature/customer-thread-recovery]
     paths:
