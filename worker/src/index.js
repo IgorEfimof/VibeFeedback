@@ -1081,8 +1081,10 @@ async function handle(request, env) {
       return response({ error: "Rating must be between 1 and 5" }, 400, cors);
     if (!validFeedbackEmail(email)) return response({ error: "Invalid email address" }, 400, cors);
 
-    let projectId = "default";
+    let projectId = "";
     const projectPublicId = typeof body.project_public_id === "string" ? body.project_public_id.trim() : "";
+    if (!projectPublicId)
+      return response({ error: "Project identifier is required." }, 400, cors);
     if (projectPublicId) {
       if (projectPublicId.length > 100) return response({ error: "Invalid project identifier" }, 400, cors);
       const project = await env.DB.prepare(
