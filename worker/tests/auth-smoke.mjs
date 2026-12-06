@@ -43,6 +43,15 @@ const health = await request("/api/health");
 assert.equal(health.status, 200, "Worker health endpoint should respond");
 assert.equal((await health.json()).ok, true);
 
+const unauthenticatedCustomerList = await request("/api/admin/customers");
+assert.equal(unauthenticatedCustomerList.status, 401, "Customer administration must require the server-side admin key");
+const unauthenticatedAccessChange = await request("/api/admin/customers/not-a-real-id/access", {
+  method: "PATCH",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ status: "active" })
+});
+assert.equal(unauthenticatedAccessChange.status, 401, "Access changes must reject requests without the admin key");
+
 const oversizedFeedback = await request("/api/feedback", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -84,6 +93,7 @@ const registrationBody = await registration.json();
 assert.equal(registrationBody.user.email, email);
 assert.equal(registrationBody.email_verification_required, false);
 assert.equal(registrationBody.password_reset_available, false);
+assert.equal(registrationBody.access.active, true, "Local smoke tests explicitly run with AUTO_ACTIVATE_SIGNUPS enabled");
 const registeredAuth = authCookies(registration);
 
 const duplicate = await request("/api/auth/register", {
