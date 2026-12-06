@@ -294,7 +294,7 @@ assert.equal(exportBody.version, 2, "Account export should use the complete expo
 assert.equal(exportBody.account.email, email);
 assert.equal(exportBody.projects.length, 2);
 assert.equal(exportBody.feedback.length, 20, "Export should include this account's project feedback");
-assert.ok(exportBody.feedback.every(item => item.project_id === exportBody.projects[0].id));
+assert.ok(exportBody.feedback.every(item => exportBody.projects.some(project => project.id === item.project_id)), "Export feedback must belong to one of the exported projects");
 assert.ok(Array.isArray(exportBody.replies), "Export should include conversation replies");
 assert.equal(exportBody.replies.length, 2, "Export should include both team and customer replies");
 assert.ok(exportBody.replies.some(reply => reply.author_type === "team" && reply.message === "Smoke-test team reply included in export"));
