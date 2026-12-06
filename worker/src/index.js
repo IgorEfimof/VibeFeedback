@@ -802,7 +802,7 @@ async function handle(request, env) {
   if (url.pathname === "/api/projects" && request.method === "POST")
     return createProject(request, env, cors);
 
-  if (url.pathname === "/api/auth/export" && request.method === "GET")
+  if (url.pathname === "/api/auth/export" && request.method === "GET") {
     const user = await currentUser(request, env);
     if (!user) return response({ error: "Authentication required" }, 401, cors);
     const projectsResult = await env.DB.prepare(
