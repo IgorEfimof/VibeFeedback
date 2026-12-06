@@ -15,7 +15,7 @@ h1{font-size:clamp(1.6rem,4vw,2.2rem);letter-spacing:-.05em;margin:0 0 8px}h2{fo
 input,select{width:100%;border:1px solid var(--line);border-radius:11px;background:#0b1425;color:var(--text);padding:11px 12px;font:inherit;min-height:43px}
 button{border:1px solid var(--line);border-radius:11px;padding:10px 15px;background:#202a43;color:var(--text);font:inherit;font-weight:700;cursor:pointer}button.primary{border:0;background:linear-gradient(110deg,#7167ff,#a15cf5 58%,#d36bff)}button:disabled{opacity:.55;cursor:wait}
 .note{font-size:.82rem;color:var(--muted);margin:10px 0 0}.status{margin-top:12px;font-size:.88rem;color:#c5caff}.status.error{color:#ffaaaa}.status.ok{color:#87e8c1}
-.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);font-size:.86rem}th{color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}td small{display:block;color:var(--muted);margin-top:3px}.pill{display:inline-block;padding:4px 8px;border-radius:99px;background:rgba(129,117,255,.14);color:#d8d2ff;font-size:.72rem}.pill.pending{background:rgba(245,158,11,.12);color:#fbd38d}.pill.suspended{background:rgba(248,113,113,.12);color:#fca5a5}.empty{padding:25px;text-align:center;color:var(--muted)}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);font-size:.86rem}th{color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}td small{display:block;color:var(--muted);margin-top:3px}.pill{display:inline-block;padding:4px 8px;border-radius:99px;background:rgba(129,117,255,.14);color:#d8d2ff;font-size:.72rem}.pill.pending{background:rgba(245,158,11,.12);color:#fbd38d}.pill.suspended{background:rgba(248,113,113,.12);color:#fca5a5}.pill.expired{background:rgba(148,163,184,.14);color:#cbd5e1}.empty{padding:25px;text-align:center;color:var(--muted)}
 #workspace[hidden],#editor[hidden]{display:none}
 @media(max-width:600px){main{width:min(100% - 20px,1120px);margin:22px auto}.card{padding:16px}.head{align-items:flex-start;flex-direction:column}}
 </style>
@@ -81,7 +81,9 @@ button{border:1px solid var(--line);border-radius:11px;padding:10px 15px;backgro
   host.innerHTML='<table><thead><tr><th>Клиент</th><th>Создан</th><th>Доступ</th><th>Программы</th><th>До</th><th></th></tr></thead><tbody>'+
    customers.map(function(c){
     var state=c.access_status||'pending';
-    var label=state==='active'?'Открыт':state==='suspended'?'Приостановлен':'Ожидает';
+    var expired=state==='active'&&c.access_expires_at&&new Date(c.access_expires_at).getTime()<=Date.now();
+    if(expired)state='expired';
+    var label=state==='active'?'Открыт':state==='suspended'?'Приостановлен':state==='expired'?'Истёк':'Ожидает';
     return '<tr><td><b>'+escapeHtml(c.email)+'</b><small>'+escapeHtml(c.id)+'</small></td><td>'+formatDate(c.created_at)+'</td><td><span class="pill '+escapeHtml(state)+'">'+label+'</span></td><td>'+Number(c.project_count||0)+' / '+Number(c.max_projects||1)+'</td><td>'+formatDate(c.access_expires_at)+'</td><td><button data-edit="'+escapeHtml(c.id)+'">Настроить</button></td></tr>';
    }).join('')+'</tbody></table>';
   host.querySelectorAll('[data-edit]').forEach(function(button){button.addEventListener('click',function(){editCustomer(button.getAttribute('data-edit'))})});
@@ -89,9 +91,10 @@ button{border:1px solid var(--line);border-radius:11px;padding:10px 15px;backgro
  function editCustomer(id){
   var c=customers.find(function(item){return item.id===id});if(!c)return;
   el('user-id').value=c.id;el('selected-email').textContent=c.email;
-  el('access-status').value=c.access_status||'pending';
+  var expired=(c.access_status||'pending')==='active'&&c.access_expires_at&&new Date(c.access_expires_at).getTime()<=Date.now();
+  el('access-status').value=expired?'pending':(c.access_status||'pending');
   el('max-projects').value=String(c.max_projects||1);
-  el('expires').value=c.access_expires_at?new Date(c.access_expires_at).toISOString().slice(0,10):'';
+  el('expires').value=!expired&&c.access_expires_at?new Date(c.access_expires_at).toISOString().slice(0,10):'';
   el('project-name').value='';
   el('editor').hidden=false;el('editor').scrollIntoView({behavior:'smooth',block:'start'});
  }
