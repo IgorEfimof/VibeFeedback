@@ -200,10 +200,10 @@ jobs:
           PREVIEW_URL: https://pr-${{ github.event.pull_request.number }}.vibefeedback.pages.dev
         run: |
           page=$(curl --fail --silent --show-error "$PREVIEW_URL/")
-          echo "$page" | grep -q 'id="embed-project-select"'
-          echo "$page" | grep -q 'id="customer-thread-status"'
+          [[ "$page" == *'id="embed-project-select"'* ]]
+          [[ "$page" == *'id="customer-thread-status"'* ]]
           admin_page=$(curl --fail --silent --show-error "$PREVIEW_URL/admin.html")
-          echo "$admin_page" | grep -q 'VibeFeedback — управление клиентами'
+          [[ "$admin_page" == *'VibeFeedback — управление клиентами'* ]]
           echo "Published interface includes project embed setup, customer conversations, and protected customer administration."
 
   deploy:
