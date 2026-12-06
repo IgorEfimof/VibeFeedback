@@ -1085,7 +1085,10 @@ export default {
     try { return await handle(request, env); }
     catch (error) {
       console.error("Unhandled Worker error:", error?.message || "unknown error");
-      return response({ error: "Internal server error" }, 500);
+      // Preserve CORS headers on unexpected failures so browser clients can
+      // read the real HTTP status instead of reporting a misleading network error.
+      const cors = corsHeaders(request, env);
+      return response({ error: "Internal server error" }, 500, cors);
     }
   }
 };
