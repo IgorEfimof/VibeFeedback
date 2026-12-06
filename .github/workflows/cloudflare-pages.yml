@@ -202,7 +202,7 @@ jobs:
           page=$(curl --fail --silent --show-error "$PREVIEW_URL/")
           [[ "$page" == *'id="embed-project-select"'* ]]
           [[ "$page" == *'id="customer-thread-status"'* ]]
-          admin_status=$(curl --silent --show-error -o /tmp/vibefeedback-admin-preview.html -w "%{http_code}" "$PREVIEW_URL/admin.html")
+          admin_status=$(curl --location --silent --show-error -o /tmp/vibefeedback-admin-preview.html -w "%{http_code}" "$PREVIEW_URL/admin.html")
           if [ "$admin_status" != "200" ]; then
             echo "Customer administration page returned HTTP $admin_status"
             head -c 400 /tmp/vibefeedback-admin-preview.html || true
