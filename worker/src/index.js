@@ -410,6 +410,22 @@ async function listProjectFeedback(request, env, cors, projectId) {
   return response({ ok: true, project: access.project, items }, 200, cors);
 }
 
+async function listAccountInbox(request, env, cors) {
+  const user = await currentUser(request, env);
+  if (!user) return response({ error: "Authentication required" }, 401, cors);
+  const url = new URL(request.url);
+  const requestedLimit = Number(url.searchParams.get("limit") || 200);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(500, Math.max(1, Math.trunc(requestedLimit))) : 200;
+  const result = await env.DB.prepare(
+    "SELECT f.id, f.project_id, p.name AS project_name, f.type, f.rating, f.text, f.email, f.page, f.tags_json, f.priority, f.status, f.created_at, f.assignee_user_id, u.email AS assignee_email, (SELECT COUNT(*) FROM feedback_replies r WHERE r.feedback_id = f.id) AS reply_count FROM feedback f JOIN projects p ON p.id = f.project_id JOIN project_members pm ON pm.project_id = p.id AND pm.user_id = ? AND pm.status = 'active' LEFT JOIN users u ON u.id = f.assignee_user_id WHERE p.archived_at IS NULL ORDER BY f.created_at DESC LIMIT ?"
+  ).bind(user.user_id, limit).all();
+  const items = (result.results || []).map(row => ({
+    ...row,
+    tags: (() => { try { return JSON.parse(row.tags_json || "[]"); } catch { return []; } })()
+  }));
+  return response({ ok: true, items }, 200, cors);
+}
+
 async function listPublicProjectFeed(request, env, cors, publicId) {
   if (!publicId || publicId.length > 100) return response({ error: "Invalid project identifier" }, 400, cors);
   const project = await env.DB.prepare(
@@ -801,6 +817,9 @@ async function handle(request, env) {
 
   if (url.pathname === "/api/projects" && request.method === "POST")
     return createProject(request, env, cors);
+
+  if (url.pathname === "/api/account/inbox" && request.method === "GET")
+    return listAccountInbox(request, env, cors);
 
   if (url.pathname === "/api/auth/export" && request.method === "GET") {
     const user = await currentUser(request, env);
