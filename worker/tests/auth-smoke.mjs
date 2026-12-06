@@ -300,7 +300,7 @@ assert.equal(exportBody.replies.length, 2, "Export should include both team and 
 assert.ok(exportBody.replies.some(reply => reply.author_type === "team" && reply.message === "Smoke-test team reply included in export"));
 assert.ok(exportBody.replies.some(reply => reply.author_type === "customer" && reply.message === "Smoke-test customer reply included in export"));
 assert.ok(Array.isArray(exportBody.project_members), "Export should include project member records");
-assert.equal(exportBody.project_members.length, 2, "Export should include owner and accepted collaborator");
+assert.equal(exportBody.project_members.length, 3, "Export should include both project owners and the accepted collaborator membership");
 assert.ok(exportBody.project_members.some(member => member.email === collaboratorEmail && member.role === "member"));
 assert.ok(Array.isArray(exportBody.project_invitations), "Export should include invitation metadata");
 assert.equal(exportBody.project_invitations.length, 1, "Export should include the created project invitation");
