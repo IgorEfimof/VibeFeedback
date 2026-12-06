@@ -13,7 +13,7 @@ on:
       - "_worker.js"
       - "worker/**"
   pull_request:
-    branches: [main, feature/pilot-ready-product-page, feature/project-invitations, feature/client-conversations, feature/customer-thread-recovery, feature/unified-developer-inbox, feature/serious-product-entry]
+    branches: [main, feature/pilot-ready-product-page, feature/project-invitations, feature/client-conversations, feature/customer-thread-recovery, feature/unified-developer-inbox, feature/serious-product-entry, feature/client-access-control]
     paths:
       - ".github/workflows/cloudflare-pages.yml"
       - "index.html"
@@ -63,7 +63,7 @@ jobs:
         working-directory: worker
         run: |
           npx --yes wrangler@4 d1 migrations apply vibefeedback-db --local
-          npx --yes wrangler@4 dev --local --ip 127.0.0.1 --port 8787 --log-level error > /tmp/vibefeedback-worker.log 2>&1 &
+          npx --yes wrangler@4 dev --local --var AUTO_ACTIVATE_SIGNUPS:true --ip 127.0.0.1 --port 8787 --log-level error > /tmp/vibefeedback-worker.log 2>&1 &
           worker_pid=$!
           cleanup() {
             kill "$worker_pid" 2>/dev/null || true
