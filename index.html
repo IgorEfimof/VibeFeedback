@@ -743,7 +743,7 @@ function autoPriority(type,rating){
  if(type==='praise')return 'p3';
  return 'p2';
 }
-function pageLabel(){return {demo:'TaskFlow · демо',form:'Подключение',dash:'Дашборд',backlog:'Бэклог'}[ui.tab]||'—'}
+function pageLabel(){return {demo:'Рабочее пространство',form:'Подключение',dash:'Аналитика',backlog:'Бэклог'}[ui.tab]||'—'}
 function save(){if(serverMode)return true;try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(e){toast('Не удалось сохранить данные. Возможно, память браузера заполнена.');return false}}
 function load(){
  try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&Array.isArray(p.items))state=p}}catch(e){}
@@ -868,7 +868,7 @@ async function loadServerFeedback(){
  try{
   const response=await fetch(API_BASE+'/api/feedback?limit=500',{method:'GET',headers:{'Authorization':'Bearer '+key}});
   const result=await response.json().catch(function(){return {}});
-  if(!response.ok||!result.ok)throw new Error(response.status===401?'Ключ не принят. Проверьте ADMIN_API_KEY в Cloudflare.':(result.error||'Ошибка загрузки'));
+  if(!response.ok||!result.ok)throw new Error(response.status===401?'Ключ администратора не принят.':(result.error||'Ошибка загрузки'));
   adminApiKey=key;
   state.items=(Array.isArray(result.items)?result.items:[]).map(function(row){
    const ts=Date.parse(row.created_at);
