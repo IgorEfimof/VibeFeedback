@@ -32,3 +32,15 @@ jobs:
           health=$(curl --fail --silent --show-error --retry 8 --retry-delay 2 --retry-all-errors "$API_URL/api/health")
           echo "$health"
           echo "$health" | grep -q '"ok":true'
+      - name: Verify public project feed endpoint
+        env:
+          API_URL: https://vibefeedback-api.rromanov2023.workers.dev
+          PUBLIC_PROJECT_ID: ZmJhbLXbq180zSoeZO-Hi6Pr
+        run: |
+          feed=$(curl --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors \
+            -H "Origin: https://igorefimof.github.io" \
+            -w "\\nHTTP_STATUS:%{http_code}" \
+            "$API_URL/api/public/projects/$PUBLIC_PROJECT_ID/feed")
+          echo "$feed"
+          echo "$feed" | grep -q '"ok":true'
+          echo "$feed" | grep -q 'HTTP_STATUS:200'
