@@ -427,7 +427,7 @@ async function listPublicProjectFeed(request, env, cors, publicId) {
   if (ids.length) {
     const placeholders = ids.map(() => "?").join(",");
     const repliesResult = await env.DB.prepare(
-      "SELECT feedback_id, id, author_label, message, created_at FROM feedback_replies WHERE public_visible = 1 AND feedback_id IN (" + placeholders + ") ORDER BY created_at ASC"
+      "SELECT feedback_id, id, author_label, message, created_at FROM feedback_replies WHERE public_visible = 1 AND feedback_id IN (" + placeholders + ") ORDER BY created_at ASC LIMIT 200"
     ).bind(...ids).all();
     for (const reply of repliesResult.results || []) {
       if (!repliesByFeedback.has(reply.feedback_id)) repliesByFeedback.set(reply.feedback_id, []);
