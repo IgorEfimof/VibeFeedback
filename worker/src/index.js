@@ -410,6 +410,84 @@ async function listProjectFeedback(request, env, cors, projectId) {
   return response({ ok: true, project: access.project, items }, 200, cors);
 }
 
+async function listPublicProjectFeed(request, env, cors, publicId) {
+  if (!publicId || publicId.length > 100) return response({ error: "Invalid project identifier" }, 400, cors);
+  const project = await env.DB.prepare(
+    "SELECT id, name FROM projects WHERE public_id = ? AND archived_at IS NULL LIMIT 1"
+  ).bind(publicId).first();
+  if (!project) return response({ error: "Project not found" }, 404, cors);
+  const limit = Math.min(100, Math.max(1, Number(new URL(request.url).searchParams.get("limit") || 50)));
+  const postsResult = await env.DB.prepare(
+    "SELECT id, type, text, created_at FROM feedback WHERE project_id = ? AND public_visible = 1 ORDER BY created_at DESC LIMIT ?"
+  ).bind(project.id, limit).all();
+  const posts = postsResult.results || [];
+  const ids = posts.map(post => post.id);
+  let repliesByFeedback = new Map();
+  if (ids.length) {
+    const placeholders = ids.map(() => "?").join(",");
+    const repliesResult = await env.DB.prepare(
+      "SELECT feedback_id, id, author_label, message, created_at FROM feedback_replies WHERE public_visible = 1 AND feedback_id IN (" + placeholders + ") ORDER BY created_at ASC"
+    ).bind(...ids).all();
+    for (const reply of repliesResult.results || []) {
+      if (!repliesByFeedback.has(reply.feedback_id)) repliesByFeedback.set(reply.feedback_id, []);
+      repliesByFeedback.get(reply.feedback_id).push({
+        id: reply.id,
+        author: reply.author_label || "Команда",
+        message: reply.message,
+        created_at: reply.created_at
+      });
+    }
+  }
+  return response({
+    ok: true,
+    project: { name: project.name },
+    items: posts.map(post => ({
+      id: post.id,
+      type: post.type,
+      text: post.text,
+      created_at: post.created_at,
+      replies: repliesByFeedback.get(post.id) || []
+    }))
+  }, 200, cors);
+}
+
+async function createPublicProjectPost(request, env, cors, publicId) {
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (await rateLimited(request, env, "public-project-post", 10, 600))
+    return response({ error: "Слишком много сообщений. Попробуйте позже." }, 429, cors);
+  if (!publicId || publicId.length > 100) return response({ error: "Invalid project identifier" }, 400, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const body = parsed.value;
+  const type = VALID_TYPES.has(body.type) ? body.type : null;
+  const message = typeof body.text === "string" ? body.text.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim() : "";
+  if (!type) return response({ error: "Invalid message category" }, 400, cors);
+  if (message.length < 3 || message.length > 5000)
+    return response({ error: "Сообщение должно содержать от 3 до 5000 символов." }, 400, cors);
+  if (!validFeedbackEmail(email)) return response({ error: "Invalid email address" }, 400, cors);
+  const project = await env.DB.prepare(
+    "SELECT id FROM projects WHERE public_id = ? AND archived_at IS NULL LIMIT 1"
+  ).bind(publicId).first();
+  if (!project) return response({ error: "Project not found" }, 404, cors);
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
+  const { tags, priority } = classify(type, null, message);
+  try {
+    await env.DB.prepare(
+      "INSERT INTO feedback (id, project_id, type, rating, text, email, page, tags_json, priority, status, created_at, public_visible) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'new', ?, 1)"
+    ).bind(id, project.id, type, message, email, page, JSON.stringify(tags), priority, createdAt).run();
+  } catch (error) {
+    console.error("Public project post save failed:", error?.message || "unknown error");
+    return response({ error: "Could not save message" }, 500, cors);
+  }
+  return response({
+    ok: true,
+    item: { id, type, text: message, created_at: createdAt, replies: [] }
+  }, 201, cors);
+}
+
 async function listFeedbackReplies(request, env, cors, projectId, feedbackId) {
   const access = await requireOwnedProject(request, env, projectId, cors);
   if (access.error) return access.error;
@@ -440,7 +518,7 @@ async function createTeamReply(request, env, cors, projectId, feedbackId) {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   await env.DB.prepare(
-    "INSERT INTO feedback_replies (id, feedback_id, project_id, author_type, author_user_id, author_label, message, created_at) VALUES (?, ?, ?, 'team', ?, 'Команда', ?, ?)"
+    "INSERT INTO feedback_replies (id, feedback_id, project_id, author_type, author_user_id, author_label, message, created_at, public_visible) VALUES (?, ?, ?, 'team', ?, 'Команда', ?, ?, 1)"
   ).bind(id, feedbackId, access.project.id, access.user.user_id, message, createdAt).run();
   return response({ ok: true, reply: { id, author_type: "team", author_label: "Команда", message, created_at: createdAt } }, 201, cors);
 }
@@ -802,6 +880,12 @@ async function handle(request, env) {
   const projectMembersMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/members$/);
   if (projectMembersMatch && request.method === "GET")
     return listProjectMembers(request, env, cors, decodeURIComponent(projectMembersMatch[1]));
+
+  const publicProjectFeedMatch = url.pathname.match(/^\/api\/public\/projects\/([^/]+)\/feed$/);
+  if (publicProjectFeedMatch && request.method === "GET")
+    return listPublicProjectFeed(request, env, cors, decodeURIComponent(publicProjectFeedMatch[1]));
+  if (publicProjectFeedMatch && request.method === "POST")
+    return createPublicProjectPost(request, env, cors, decodeURIComponent(publicProjectFeedMatch[1]));
 
   if (url.pathname === "/api/public/feedback-thread" && request.method === "GET")
     return getPublicFeedbackThread(request, env, cors);
