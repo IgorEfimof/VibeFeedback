@@ -967,7 +967,9 @@ function renderAccount(){
   html+='<h3 class="card-title">Вы вошли в систему</h3>'+
    '<p class="account-user"><b>'+esc(accountState.user.email)+'</b></p>';
   if(!accountState.access||!accountState.access.active){
-    const accessState=accountState.access&&accountState.access.status||'pending';
+    let accessState=accountState.access&&accountState.access.status||'pending';
+    const accessExpiry=accountState.access&&accountState.access.expires_at?new Date(accountState.access.expires_at).getTime():null;
+    if(accessState==='active'&&accessExpiry!==null&&Number.isFinite(accessExpiry)&&accessExpiry<=Date.now())accessState='expired';
     const accessStatus=accessState==='expired'?'Срок доступа завершился.':accessState==='suspended'?'Доступ временно приостановлен.':'Аккаунт создан и ожидает подключения.';
     const accessMessage=accessState==='suspended'?'Рабочие функции и отправка отзывов временно отключены. Для возобновления доступа свяжитесь с администратором.':accessState==='expired'?'Рабочие функции и отправка отзывов отключены, поскольку срок подписки завершился. Для продления свяжитесь с администратором.':'Мы подключим VibeFeedback к вашему аккаунту и откроем рабочее пространство после согласования подключения.';
     html+='<div class="account-alert"><b>'+accessStatus+'</b><p style="margin:8px 0 0">'+accessMessage+'</p><p class="tiny-note" style="margin:8px 0 0">Доступ управляется разработчиком VibeFeedback.</p></div><div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
