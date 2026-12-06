@@ -885,7 +885,7 @@ async function handle(request, env) {
 
   if (url.pathname === "/api/admin/customers" && request.method === "GET")
     return adminCustomers(request, env, cors);
-  const customerAccessMatch = url.pathname.match(/^\\/api\\/admin\\/customers\\/([^/]+)\\/access$/);
+  const customerAccessMatch = url.pathname.match(/^\/api\/admin\/customers\/([^/]+)\/access$/);
   if (customerAccessMatch && request.method === "PATCH")
     return updateCustomerAccess(request, env, cors, decodeURIComponent(customerAccessMatch[1]));
 
