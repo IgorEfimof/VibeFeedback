@@ -967,8 +967,10 @@ function renderAccount(){
   html+='<h3 class="card-title">Вы вошли в систему</h3>'+
    '<p class="account-user"><b>'+esc(accountState.user.email)+'</b></p>';
   if(!accountState.access||!accountState.access.active){
-   const accessStatus=accountState.access&&accountState.access.status==='expired'?'Срок доступа завершился.':'Аккаунт создан и ожидает подключения.';
-   html+='<div class="account-alert"><b>'+accessStatus+'</b><p style="margin:8px 0 0">Мы подключим VibeFeedback к вашему аккаунту и откроем рабочее пространство. До этого момента функции программы и отправка отзывов не активны.</p><p class="tiny-note" style="margin:8px 0 0">Доступ открывается разработчиком после согласования подключения.</p></div><div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
+    const accessState=accountState.access&&accountState.access.status||'pending';
+    const accessStatus=accessState==='expired'?'Срок доступа завершился.':accessState==='suspended'?'Доступ временно приостановлен.':'Аккаунт создан и ожидает подключения.';
+    const accessMessage=accessState==='suspended'?'Рабочие функции и отправка отзывов временно отключены. Для возобновления доступа свяжитесь с администратором.':accessState==='expired'?'Рабочие функции и отправка отзывов отключены, поскольку срок подписки завершился. Для продления свяжитесь с администратором.':'Мы подключим VibeFeedback к вашему аккаунту и откроем рабочее пространство после согласования подключения.';
+    html+='<div class="account-alert"><b>'+accessStatus+'</b><p style="margin:8px 0 0">'+accessMessage+'</p><p class="tiny-note" style="margin:8px 0 0">Доступ управляется разработчиком VibeFeedback.</p></div><div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
   }else{
    const planLimit=Math.max(1,Number(accountState.access.max_projects||1));
    const ownedCount=accountState.projects.filter(function(p){return p.member_role==='owner'}).length;
