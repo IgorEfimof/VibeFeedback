@@ -110,6 +110,30 @@ const feedback = await request("/api/feedback", {
 });
 assert.equal(feedback.status, 201, "Active customer project should accept public feedback");
 
+const expiry = new Date(Date.now() + 2500).toISOString();
+const setExpiry = await request("/api/admin/customers/" + encodeURIComponent(customer.id) + "/access", {
+  method: "PATCH",
+  headers: { Authorization: "Bearer " + adminKey, "Content-Type": "application/json" },
+  body: JSON.stringify({ status: "active", expires_at: expiry })
+});
+assert.equal(setExpiry.status, 200, "Admin should be able to set a subscription expiration date");
+await new Promise(resolve => setTimeout(resolve, 2700));
+const expiredMe = await request("/api/auth/me", { headers: { Cookie: cookie } });
+const expiredBody = await expiredMe.json();
+assert.equal(expiredBody.access.status, "expired", "Expired subscriptions must be reported accurately");
+assert.equal(expiredBody.access.active, false);
+const expiredInbox = await request("/api/account/inbox", { headers: { Cookie: cookie } });
+assert.equal(expiredInbox.status, 403, "Expired customers must lose workspace access");
+const expiredFeed = await request("/api/public/projects/" + encodeURIComponent(publicId) + "/feed");
+assert.equal(expiredFeed.status, 404, "Expired customer's public feed must stop serving");
+
+const reactivate = await request("/api/admin/customers/" + encodeURIComponent(customer.id) + "/access", {
+  method: "PATCH",
+  headers: { Authorization: "Bearer " + adminKey, "Content-Type": "application/json" },
+  body: JSON.stringify({ status: "active", expires_at: null })
+});
+assert.equal(reactivate.status, 200, "Admin should be able to renew an expired subscription");
+
 const suspend = await request("/api/admin/customers/" + encodeURIComponent(customer.id) + "/access", {
   method: "PATCH",
   headers: { Authorization: "Bearer " + adminKey, "Content-Type": "application/json" },
@@ -133,4 +157,4 @@ const suspendedSubmission = await request("/api/feedback", {
 });
 assert.equal(suspendedSubmission.status, 404, "Suspended customer's public form must stop accepting feedback");
 
-console.log("Access-control smoke test passed: pending signup, admin activation, project quota, public form, and suspension.");
+console.log("Access-control smoke test passed: pending signup, admin activation, project quota, public form, expiry, and suspension.");
