@@ -177,7 +177,26 @@ const weakKeySubmission = await request("/api/feedback", {
 });
 assert.equal(weakKeySubmission.status, 400, "New submissions must reject non-random legacy idempotency keys");
 
-for (let index = 1; index < 20; index += 1) {
+const secondProjectResponse = await request("/api/projects", {
+  method: "POST",
+  headers: { Cookie: loginAuth.cookie, "X-CSRF-Token": loginAuth.csrf, "Content-Type": "application/json" },
+  body: JSON.stringify({ name: "Second smoke-test program" })
+});
+assert.equal(secondProjectResponse.status, 201, "An account should be able to create a second program");
+const secondProject = (await secondProjectResponse.json()).project;
+const secondProjectSubmission = await request("/api/feedback", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
+  body: JSON.stringify({
+    project_public_id: secondProject.public_id,
+    type: "question",
+    rating: null,
+    text: "Feedback belonging only to the second program"
+  })
+});
+assert.equal(secondProjectSubmission.status, 201, "Feedback should be accepted for the second program");
+
+for (let index = 2; index < 20; index += 1) {
   const accepted = await request("/api/feedback", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
@@ -244,6 +263,25 @@ const acceptedInvitation = await request("/api/invitations/accept", {
 });
 assert.equal(acceptedInvitation.status, 200, "Collaborator should accept invitation: " + await acceptedInvitation.clone().text());
 
+const unauthenticatedInbox = await request("/api/account/inbox");
+assert.equal(unauthenticatedInbox.status, 401, "The unified inbox must require authentication");
+const ownerInboxResponse = await request("/api/account/inbox?limit=500", {
+  headers: { Cookie: loginAuth.cookie }
+});
+assert.equal(ownerInboxResponse.status, 200, "Authenticated owner should load the unified inbox");
+const ownerInbox = await ownerInboxResponse.json();
+assert.equal(ownerInbox.items.length, 20, "Unified inbox should combine messages from all owned programs without duplication");
+assert.ok(ownerInbox.items.some(item => item.project_id === meBody.projects[0].id && item.project_name === meBody.projects[0].name));
+assert.ok(ownerInbox.items.some(item => item.project_id === secondProject.id && item.project_name === secondProject.name));
+
+const collaboratorInboxResponse = await request("/api/account/inbox?limit=500", {
+  headers: { Cookie: collaboratorAuth.cookie }
+});
+assert.equal(collaboratorInboxResponse.status, 200, "A project member should load their permitted inbox");
+const collaboratorInbox = await collaboratorInboxResponse.json();
+assert.equal(collaboratorInbox.items.length, 19, "A collaborator must not see feedback from projects they have not joined");
+assert.ok(collaboratorInbox.items.every(item => item.project_id === meBody.projects[0].id));
+
 const accountExport = await request("/api/auth/export", {
   headers: { Cookie: loginAuth.cookie }
 });
@@ -254,7 +292,7 @@ const exportBody = await accountExport.json();
 assert.equal(exportBody.format, "vibefeedback-account-export");
 assert.equal(exportBody.version, 2, "Account export should use the complete export schema");
 assert.equal(exportBody.account.email, email);
-assert.equal(exportBody.projects.length, 1);
+assert.equal(exportBody.projects.length, 2);
 assert.equal(exportBody.feedback.length, 20, "Export should include this account's project feedback");
 assert.ok(exportBody.feedback.every(item => item.project_id === exportBody.projects[0].id));
 assert.ok(Array.isArray(exportBody.replies), "Export should include conversation replies");
