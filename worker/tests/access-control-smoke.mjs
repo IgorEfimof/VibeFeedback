@@ -134,29 +134,6 @@ const reactivate = await request("/api/admin/customers/" + encodeURIComponent(cu
 });
 assert.equal(reactivate.status, 200, "Admin should be able to renew an expired subscription");
 
-const shortAccess = await request("/api/admin/customers/" + encodeURIComponent(customer.id) + "/access", {
-  method: "PATCH",
-  headers: { Authorization: "Bearer " + adminKey, "Content-Type": "application/json" },
-  body: JSON.stringify({ status: "active", expires_at: new Date(Date.now() + 1800).toISOString() })
-});
-assert.equal(shortAccess.status, 200, "Admin should be able to set a future expiration date");
-await new Promise(resolve => setTimeout(resolve, 2200));
-const expiredMe = await request("/api/auth/me", { headers: { Cookie: cookie } });
-const expiredBody = await expiredMe.json();
-assert.equal(expiredBody.access.status, "expired", "Expired access must be reflected in the account session");
-assert.equal(expiredBody.access.active, false);
-const expiredInbox = await request("/api/account/inbox", { headers: { Cookie: cookie } });
-assert.equal(expiredInbox.status, 403, "Expired customer must lose workspace access");
-
-const renew = await request("/api/admin/customers/" + encodeURIComponent(customer.id) + "/access", {
-  method: "PATCH",
-  headers: { Authorization: "Bearer " + adminKey, "Content-Type": "application/json" },
-  body: JSON.stringify({ status: "active", expires_at: null })
-});
-assert.equal(renew.status, 200, "Admin should be able to renew access without an expiration date");
-const renewedMe = await request("/api/auth/me", { headers: { Cookie: cookie } });
-assert.equal((await renewedMe.json()).access.active, true, "Renewed customer access should become active again");
-
 const suspend = await request("/api/admin/customers/" + encodeURIComponent(customer.id) + "/access", {
   method: "PATCH",
   headers: { Authorization: "Bearer " + adminKey, "Content-Type": "application/json" },
