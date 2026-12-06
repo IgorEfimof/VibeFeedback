@@ -561,6 +561,7 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
       <p class="sub">Каждый новый отзыв автоматически становится карточкой в колонке «Новые» — с тегами и приоритетом. Перетаскивайте карточки между колонками или меняйте статус внутри карточки.</p>
       <div class="toolbar">
         <input type="text" id="f-search" placeholder="🔍 Поиск по тексту, тегам, email">
+        <select id="f-project" aria-label="Фильтр по программе" style="display:none"><option value="all">Все программы</option></select>
         <select id="f-type">
           <option value="all">Все типы</option>
           <option value="idea">💡 Идеи</option>
@@ -718,7 +719,7 @@ let state={items:[]};
 let adminApiKey='';
 let serverMode=false;
 let accountState={user:null,projects:[],csrf:''};
-let personalMode=false,personalProjectId='',personalProjectName='',unifiedInboxMode=false;
+let personalMode=false,personalProjectId='',personalProjectName='',unifiedInboxMode=false,unifiedProjectFilter='all';
 let projectMembers=[];
 let accountMode='login';
 let accountNotice='';
@@ -1150,7 +1151,7 @@ async function deleteAccount(){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.account_deleted)throw new Error(accountErrorMessage(result.error||'Не удалось удалить аккаунт'));
   accountState={user:null,projects:[],csrf:''};
-  personalMode=false;unifiedInboxMode=false;personalProjectId='';personalProjectName='';state.items=[];
+  personalMode=false;unifiedInboxMode=false;unifiedProjectFilter='all';renderUnifiedProjectFilter();personalProjectId='';personalProjectName='';state.items=[];
   accountMode='login';accountNotice='Аккаунт, проекты, отзывы этих проектов и серверные сеансы удалены.';accountNoticeType='ok';
   renderAccount();renderAll();
  }catch(error){
@@ -1169,7 +1170,7 @@ async function logoutAccount(){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось завершить сеанс');
   accountState={user:null,projects:[],csrf:''};
-  personalMode=false;unifiedInboxMode=false;personalProjectId='';personalProjectName='';state.items=[];
+  personalMode=false;unifiedInboxMode=false;unifiedProjectFilter='all';renderUnifiedProjectFilter();personalProjectId='';personalProjectName='';state.items=[];
   accountMode='login';accountNotice='Вы вышли из аккаунта.';accountNoticeType='ok';
   renderAccount();
  }catch(error){
@@ -1211,6 +1212,21 @@ async function handlePendingInvitation(){
  }catch(error){accountNotice='Не удалось принять приглашение: '+accountErrorMessage(error.message);accountNoticeType='error';renderAccount()}
 }
 
+function renderUnifiedProjectFilter(){
+ const select=document.getElementById('f-project');if(!select)return;
+ if(!unifiedInboxMode){select.style.display='none';return}
+ const projects=Array.isArray(accountState.projects)?accountState.projects:[];
+ const options=['<option value="all">Все программы ('+projects.length+')</option>'].concat(projects.map(function(project){return '<option value="'+esc(String(project.id))+'">'+esc(String(project.name||'Программа'))+'</option>'}));
+ select.innerHTML=options.join('');
+ if(unifiedProjectFilter!=='all'&&!projects.some(function(project){return String(project.id)===String(unifiedProjectFilter)}))unifiedProjectFilter='all';
+ select.value=unifiedProjectFilter;select.style.display='';
+}
+function setUnifiedProjectFilter(value){
+ unifiedProjectFilter=value||'all';
+ const project=accountState.projects.find(function(item){return String(item.id)===String(unifiedProjectFilter)});
+ if(project){personalProjectName=project.name||'Программа'}else personalProjectName='Все программы';
+ renderBacklog();
+}
 async function loadUnifiedInbox(){
  if(!accountState.user){toast('Сначала войдите в аккаунт.');return}
  try{
@@ -1218,7 +1234,7 @@ async function loadUnifiedInbox(){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить входящие сообщения');
   state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),projectId:String(row.project_id),projectName:String(row.project_name||'Программа'),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2',assigneeUserId:row.assignee_user_id||'',assigneeEmail:row.assignee_email||'',replyCount:Number(row.reply_count||0)}});
-  personalMode=true;unifiedInboxMode=true;serverMode=false;adminApiKey='';personalProjectId='';personalProjectName='Все программы';projectMembers=[];renderAll();switchTab('backlog');toast('Единый входящий чат: '+state.items.length+' сообщений из '+accountState.projects.length+' программ');
+  personalMode=true;unifiedInboxMode=true;unifiedProjectFilter='all';serverMode=false;adminApiKey='';personalProjectId='';personalProjectName='Все программы';projectMembers=[];renderUnifiedProjectFilter();renderAll();switchTab('backlog');toast('Единый входящий чат: '+state.items.length+' сообщений из '+accountState.projects.length+' программ');
  }catch(error){toast('Ошибка загрузки: '+error.message)}
 }
 function projectIdForItem(item){return unifiedInboxMode&&item&&item.projectId?item.projectId:personalProjectId}
@@ -1234,7 +1250,7 @@ async function loadPersonalBacklog(projectId,projectName){
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить личный бэклог');
   if(!result.project||String(result.project.id)!==String(projectId))throw new Error('Сервер вернул другой проект. Запрошен ID '+projectId+', получен '+String(result.project&&result.project.id||'не указан'));
   state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2',assigneeUserId:row.assignee_user_id||'',assigneeEmail:row.assignee_email||'',replyCount:Number(row.reply_count||0)}});
-  personalMode=true;unifiedInboxMode=false;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Бэклог: '+state.items.length+' отзывов · ID '+String(result.project.id)+' · роль '+String(result.project.member_role||'не указана'));
+  personalMode=true;unifiedInboxMode=false;unifiedProjectFilter='all';renderUnifiedProjectFilter();serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Бэклог: '+state.items.length+' отзывов · ID '+String(result.project.id)+' · роль '+String(result.project.member_role||'не указана'));
  }catch(error){toast('Ошибка загрузки: '+error.message)}
 }
 
@@ -1308,6 +1324,7 @@ function lineChart(items){
 /* ===== Бэклог (канбан) ===== */
 function renderBacklog(){
  const f=state.items.filter(function(it){
+  if(unifiedInboxMode&&unifiedProjectFilter!=='all'&&String(it.projectId)!==String(unifiedProjectFilter))return false;
   if(ui.type!=='all'&&it.type!==ui.type)return false;
   if(ui.priority!=='all'&&it.priority!==ui.priority)return false;
   if(ui.search){
@@ -1650,6 +1667,7 @@ function bindStatic(){
  const cta=document.getElementById('cta-widget');
  if(cta)cta.addEventListener('click',openWidget);
  document.getElementById('f-search').addEventListener('input',function(e){ui.search=e.target.value;renderBacklog()});
+document.getElementById('f-project').addEventListener('change',function(e){setUnifiedProjectFilter(e.target.value)});
  document.getElementById('f-type').addEventListener('change',function(e){ui.type=e.target.value;renderBacklog()});
  document.getElementById('f-priority').addEventListener('change',function(e){ui.priority=e.target.value;renderBacklog()});
  document.querySelectorAll('.kcol-body').forEach(function(el){
