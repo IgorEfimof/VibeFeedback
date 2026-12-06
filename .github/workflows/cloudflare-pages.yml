@@ -202,8 +202,17 @@ jobs:
           page=$(curl --fail --silent --show-error "$PREVIEW_URL/")
           [[ "$page" == *'id="embed-project-select"'* ]]
           [[ "$page" == *'id="customer-thread-status"'* ]]
-          admin_page=$(curl --fail --silent --show-error "$PREVIEW_URL/admin.html")
-          [[ "$admin_page" == *'VibeFeedback — управление клиентами'* ]]
+          admin_status=$(curl --silent --show-error -o /tmp/vibefeedback-admin-preview.html -w "%{http_code}" "$PREVIEW_URL/admin.html")
+          if [ "$admin_status" != "200" ]; then
+            echo "Customer administration page returned HTTP $admin_status"
+            head -c 400 /tmp/vibefeedback-admin-preview.html || true
+            exit 1
+          fi
+          if ! grep -Fq 'id="admin-key"' /tmp/vibefeedback-admin-preview.html; then
+            echo "Customer administration page did not contain its access-key form."
+            head -c 400 /tmp/vibefeedback-admin-preview.html
+            exit 1
+          fi
           echo "Published interface includes project embed setup, customer conversations, and protected customer administration."
 
   deploy:
