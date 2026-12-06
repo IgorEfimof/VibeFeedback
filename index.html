@@ -145,6 +145,8 @@ svg text{font-family:inherit}
 .kmeta{display:flex;justify-content:space-between;align-items:center;font-size:.72rem;color:var(--muted);gap:8px}
 /* form */
 .form-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:14px;align-items:start}
+.embed-preview{display:none}
+body.embed .embed-preview{display:block}
 @media(max-width:820px){.form-grid{grid-template-columns:minmax(0,1fr)}}
 .field{margin-bottom:14px}
 .field label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px;font-weight:600}
@@ -427,7 +429,7 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
     <nav class="tabs">
       <a class="tab-btn" href="product.html" style="text-decoration:none">О VibeFeedback</a>
       <button class="tab-btn active" data-tab="demo">Обзор</button>
-      <button class="tab-btn" data-tab="form">📝 Форма</button>
+      <button class="tab-btn" data-tab="form">🔗 Подключение</button>
       <button class="tab-btn" data-tab="dash">📊 Дашборд</button>
       <button class="tab-btn" data-tab="backlog">🗂 Бэклог</button>
       <button class="tab-btn" data-tab="account">👤 Аккаунт</button>
@@ -448,7 +450,7 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
         <span class="pill demo-pill">✦ Платформа обратной связи нового поколения</span>
         <h1>Клиенты говорят.<br><span class="grad">Вы становитесь лучше.</span></h1>
         <p class="lead">Собирайте идеи, вопросы и замечания в одном пространстве. Отвечайте клиентам прямо в переписке, превращайте обратную связь в действия и ничего не упускайте.</p>
-        <div class="hero-btns"><button class="btn primary" id="cta-widget">💬 Попробовать VibeFeedback</button><button class="btn" data-goto="backlog">Посмотреть бэклог →</button></div>
+        <div class="hero-btns"><button class="btn primary" id="cta-open-program">Открыть программу</button><button class="btn" data-goto="account">Начать работать с программой</button></div>
       </div>
       <div class="hero-visual" aria-label="Пример панели VibeFeedback">
         <div class="preview-top"><span class="preview-dots"><i></i><i></i><i></i></span><b>Рабочее пространство</b><span>● онлайн</span></div>
@@ -482,16 +484,16 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
   <!-- ФОРМА -->
   <section id="tab-form" class="tab-sec">
     <div class="form-grid">
-      <div class="panel">
-        <h2 class="sec">Форма обратной связи</h2>
-        <p class="sub">Так форму увидят пользователи. Встройте её через iframe. Новые отзывы отправляются в общую базу VibeFeedback.</p>
+      <div class="panel embed-preview">
+        <h2 class="sec">Предварительный вид формы</h2>
+        <p class="sub">Получите готовый код для встраивания формы VibeFeedback в ваш сайт или веб-приложение. Выберите проект и скопируйте код — обращения будут поступать в его бэклог.</p>
         <div id="f-success" class="success" style="display:none"></div>
         <div id="f-form"></div>
       </div>
       <div>
         <div class="panel" style="margin-bottom:14px">
-          <h3 class="card-title">Встраивание в ваш продукт</h3>
-          <p class="tiny-note" style="margin-bottom:10px">Выберите проект. Код уже содержит адрес VibeFeedback и идентификатор проекта — вставьте его на страницу своего сайта.</p>
+          <h3 class="card-title">Код подключения</h3>
+          <p class="tiny-note" style="margin-bottom:10px">1. Войдите в аккаунт. 2. Выберите нужную программу. 3. Скопируйте iframe-код и добавьте его в HTML-код своего сайта.</p>
           <div class="field">
             <label for="embed-project-select">Проект</label>
             <select id="embed-project-select" style="width:100%"><option value="">Войдите в аккаунт, чтобы выбрать проект</option></select>
@@ -521,7 +523,7 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
       <div class="sec-row">
         <div>
           <h2 class="sec" style="margin-bottom:4px">Дашборд обратной связи</h2>
-          <p class="sub" id="dash-source-note">Метрики локальных данных. Для просмотра общей базы подключитесь как администратор ниже.</p>
+          <p class="sub" id="dash-source-note">Аналитика обновляется по сообщениям выбранной программы. Откройте её бэклог в разделе «Аккаунт».</p>
         </div>
         <div class="toolbar-actions">
           <button class="btn sm" onclick="exportCSV()">⬇ CSV</button>
@@ -529,17 +531,7 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
         </div>
       </div>
     </div>
-    <div class="panel" style="margin-bottom:14px">
-      <h3 class="card-title">☁️ Общая база отзывов</h3>
-      <p class="tiny-note" style="margin-bottom:10px">Введите секрет ADMIN_API_KEY, который вы создали в Cloudflare. Ключ используется только в памяти этой вкладки и не сохраняется в браузере или GitHub.</p>
-      <div class="toolbar">
-        <input type="password" id="admin-key" autocomplete="off" placeholder="ADMIN_API_KEY" aria-label="Ключ администратора">
-        <button class="btn primary" id="load-server-btn" type="button">Загрузить отзывы с сервера</button>
-        <button class="btn sm" id="clear-admin-btn" type="button">Очистить ключ</button>
-      </div>
-      <p class="tiny-note" id="server-status" role="status" style="margin-top:10px">Не подключено. Локальные данные не изменены.</p>
-    </div>
-    <div class="kpis">
+         <div class="kpis">
       <div class="kpi"><div class="v" id="k-total">0</div><div class="l">Всего отзывов</div></div>
       <div class="kpi"><div class="v" id="k-week">0</div><div class="l">За последние 7 дней</div></div>
       <div class="kpi"><div class="v" id="k-avg">—</div><div class="l">Средняя оценка</div></div>
@@ -580,7 +572,7 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
           <button class="btn sm" onclick="exportCSV()">⬇ CSV</button>
           <button class="btn sm" onclick="exportJSON()">⬇ JSON</button>
           <label class="btn sm">⬆ Импорт<input type="file" id="import-file" accept=".json,application/json" hidden onchange="importJSON(this)"></label>
-          <button class="btn sm" onclick="loadDemo()">🎲 Демо-данные</button>
+          
           <button class="btn sm danger" onclick="clearAll()" title="Удалить все данные">🗑</button>
         </div>
       </div>
@@ -613,12 +605,12 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
   <section id="tab-help" class="tab-sec">
     <div class="panel" style="margin-bottom:14px">
       <h2 class="sec">Как пользоваться</h2>
-      <p class="sub">VibeFeedback — форма сбора обратной связи для ваших продуктов и автоматический бэклог из отзывов. Всё в одном HTML-файле, без сервера: данные хранятся локально в вашем браузере.</p>
+      <p class="sub">VibeFeedback — рабочее пространство для обратной связи по вашим программам: сообщения пользователей, ответы команды, статусы, приоритеты и аналитика.</p>
       <h3 class="card-title">Быстрый старт: собрать первый отзыв</h3>
       <ol class="steps">
-        <li>Вкладка «Демо-продукт» — тестовая страница, где виджет уже «встроен в продукт». Нажмите кнопку 💬 «Отзыв» в правом нижнем углу экрана.</li>
-        <li>В открывшемся виджете выберите оценку (эмодзи от 😡 до 😍), тип обращения (идея / ошибка / похвала / вопрос) и напишите текст. Нажмите «Отправить отзыв → в бэклог».</li>
-        <li>Откройте вкладку «Бэклог»: ваш отзыв уже карточкой в колонке «Новые», теги и приоритет P0–P3 проставлены автоматически (баг с низкой оценкой получает P0).</li>
+        <li>Создайте аккаунт и добавьте свою программу в разделе «Аккаунт».</li>
+        <li>Подключите программу к VibeFeedback по её персональному коду и добавьте кнопку обратной связи в интерфейс приложения.</li>
+        <li>Получайте сообщения пользователей в бэклоге выбранной программы или в едином входящем чате по всем программам.</li>
         <li>Перетащите карточку мышью в «В работе» или «Готово». На телефоне: коснитесь карточки и смените статус в поле «Статус».</li>
         <li>Вкладка «Дашборд» сама считает метрики: среднюю оценку, долю положительных оценок (4–5), динамику за 14 дней и топ-темы отзывов.</li>
       </ol>
@@ -626,10 +618,10 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
     <div class="panel" style="margin-bottom:14px">
       <h3 class="card-title">Встроить форму в свой продукт</h3>
       <ol class="steps">
-        <li>Скачайте файл vibefeedback.html — он работает без установки и сборки: откройте его с диска на компьютере или положите на любой хостинг.</li>
-        <li>Вкладка «Форма» → скопируйте iframe-код и вставьте на страницу своего сайта. Откроется компактная форма (режим #embed) без шапки и меню, только поля.</li>
+        <li>Если подключаете сайт через iframe, откройте вкладку «Подключение», выберите проект и скопируйте готовый код.</li>
+        <li>Добавьте скопированный код в HTML-страницу сайта. Посетителю не нужно создавать аккаунт в VibeFeedback.</li>
         <li>Отзывы пользователей смотрите во вкладке «Бэклог», затем выгружайте кнопками ⬇ CSV или ⬇ JSON — файл откроется в Excel, Jira, Notion.</li>
-        <li>Кнопка «🎲 Демо-данные» наполняет доску примерами, кнопка 🗑 полностью очищает данные.</li>
+        <li>Отвечайте пользователям, меняйте статусы и приоритеты, отслеживайте обращения в аналитике.</li>
       </ol>
     </div>
     <div class="panel">
@@ -751,45 +743,10 @@ function autoPriority(type,rating){
  if(type==='praise')return 'p3';
  return 'p2';
 }
-function pageLabel(){return {demo:'TaskFlow · демо',form:'Форма',dash:'Дашборд',backlog:'Бэклог'}[ui.tab]||'—'}
+function pageLabel(){return {demo:'Рабочее пространство',form:'Подключение',dash:'Аналитика',backlog:'Бэклог'}[ui.tab]||'—'}
 function save(){if(serverMode)return true;try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(e){toast('Не удалось сохранить данные. Возможно, память браузера заполнена.');return false}}
 function load(){
  try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&Array.isArray(p.items))state=p}}catch(e){}
- if(!state.items.length){state={items:seed()};save()}
-}
-
-/* ===== Демо-данные ===== */
-function seed(){
- const S=[
-  [0,9,'bug',1,'Приложение падает при открытии доски с 50+ задачами — приходится перезагружать страницу','maks@corp.ru','Канбан-доска','progress'],
-  [0,11,'idea',4,'Добавьте тёмную тему по расписанию: вечером яркий интерфейс сильно режет глаза','olga@gmail.com','Настройки','new'],
-  [0,15,'question',null,'А можно массово переносить задачи между проектами, а не по одной?','petr@team.io','Канбан-доска','new'],
-  [1,10,'praise',5,'Переехали с Trello за один вечер. Автоматизации и бэклог — топ, команде зашло!','anna@startup.dev','Главная','done'],
-  [1,17,'bug',2,'Экспорт CSV в Safari отдаёт пустой файл, в Chrome всё работает','kirill@mac.com','Отчёты','new'],
-  [2,12,'idea',5,'Хочется drag-n-drop прямо в календарь, чтобы планировать неделю визуально','olga@gmail.com','Главная','progress'],
-  [2,18,'bug',1,'После последнего обновления уведомления приходят с задержкой в час','maks@corp.ru','Канбан-доска','new'],
-  [3,9,'question',3,'Планируете ли интеграцию с Telegram, чтобы задачи прилетали прямо в чат?','denis@freelance.ru','Главная','new'],
-  [3,13,'idea',3,'Сделайте шаблоны проектов: каждый раз собираем доску из одних и тех же колонок','anna@startup.dev','Главная','new'],
-  [4,11,'praise',4,'Веду курс в универе — интерфейс понятен без инструкций, это большая редкость','lena@list.ru','Форма','new'],
-  [4,16,'bug',2,'На iPhone клавиатура перекрывает поле комментария, невозможно печатать','kirill@mac.com','Канбан-доска','new'],
-  [5,10,'idea',4,'Дайте назначать дедлайны с напоминанием за день и за час до сдачи','olga@gmail.com','Настройки','new'],
-  [6,14,'question',null,'Есть ли лимит на число участников в бесплатном тарифе?','petr@team.io','Прайсинг','new'],
-  [6,19,'bug',3,'Иконка фильтра съезжает вниз при узком окне браузера','denis@freelance.ru','Канбан-доска','done'],
-  [7,10,'praise',5,'Отчёты по спринту выгружаем клиенту напрямую — экономит час каждую пятницу','anna@startup.dev','Отчёты','done'],
-  [8,12,'idea',3,'Добавьте цветные теги и фильтрацию по ним прямо на доске','olga@gmail.com','Канбан-доска','progress'],
-  [9,15,'bug',1,'Не работает вход через Google: крутится спиннер и сбрасывает форму','maks@corp.ru','Главная','new'],
-  [10,11,'question',4,'Можно ли отключить автосохранение черновиков? Мешает при ревью','kirill@mac.com','Настройки','rejected'],
-  [11,13,'idea',4,'Хотим видеть burndown-график прямо на доске, без перехода в отчёты','anna@startup.dev','Канбан-доска','new'],
-  [12,10,'praise',4,'Саппорт отвечает быстро, баг с экспортом починили за день. Респект команде','lena@list.ru','Форма','new'],
-  [13,16,'bug',2,'Кнопка «Создать задачу» уезжает за край экрана на мобильной версии','denis@freelance.ru','Канбан-доска','new'],
-  [15,9,'idea',5,'Нужен экспорт бэклога в Jira, иначе двойная работа у тимлида','petr@team.io','Бэклог','new'],
-  [17,12,'question',3,'Будет ли офлайн-режим? В метро без сети приложение бесполезно','kirill@mac.com','Главная','new'],
-  [19,14,'praise',5,'Внедрили в двух командах, скорость планирования выросла втрое. Продолжайте!','anna@startup.dev','Главная','done']
- ];
- return S.map(function(r,i){
-  const d=new Date();d.setDate(d.getDate()-r[0]);d.setHours(r[1],(i*17)%60,0,0);
-  return {id:uid()+'_'+i,ts:d.getTime(),type:r[2],rating:r[3],text:r[4],email:r[5],page:r[6],status:r[7],tags:autoTags(r[4]),priority:autoPriority(r[2],r[3])};
- });
 }
 
 /* ===== Добавление отзыва ===== */
@@ -899,6 +856,7 @@ function initWidget(){
  });
 }
 function openWidget(){initWidget();openOverlay('widget-overlay')}
+function openProgram(){if(accountState.user)loadUnifiedInbox();else switchTab('account')}
 
 /* ===== Загрузка общей базы ===== */
 async function loadServerFeedback(){
@@ -910,7 +868,7 @@ async function loadServerFeedback(){
  try{
   const response=await fetch(API_BASE+'/api/feedback?limit=500',{method:'GET',headers:{'Authorization':'Bearer '+key}});
   const result=await response.json().catch(function(){return {}});
-  if(!response.ok||!result.ok)throw new Error(response.status===401?'Ключ не принят. Проверьте ADMIN_API_KEY в Cloudflare.':(result.error||'Ошибка загрузки'));
+  if(!response.ok||!result.ok)throw new Error(response.status===401?'Ключ администратора не принят.':(result.error||'Ошибка загрузки'));
   adminApiKey=key;
   state.items=(Array.isArray(result.items)?result.items:[]).map(function(row){
    const ts=Date.parse(row.created_at);
@@ -1257,6 +1215,12 @@ async function loadPersonalBacklog(projectId,projectName){
 /* ===== Дашборд ===== */
 function renderAll(){renderDash();renderBacklog()}
 function renderDash(){
+ const note=document.getElementById('dash-source-note');
+ if(note){
+  if(personalMode&&unifiedInboxMode)note.textContent='Аналитика по всем программам вашего аккаунта.';
+  else if(personalMode)note.textContent='Аналитика программы «'+personalProjectName+'». Данные доступны только участникам этого проекта.';
+  else note.textContent='Чтобы увидеть аналитику, войдите в аккаунт и откройте бэклог нужной программы.';
+ }
  const items=state.items,now=Date.now();
  const week=items.filter(function(it){return now-it.ts<7*864e5}).length;
  const rated=items.filter(function(it){return it.rating});
@@ -1534,7 +1498,6 @@ function importJSON(inp){
  r.readAsText(f);
  inp.value='';
 }
-function loadDemo(){serverMode=false;personalMode=false;personalProjectId='';personalProjectName='';state={items:seed()};save();renderAll();toast('Демо-данные загружены 🎲')}
 function clearAll(){
  if(personalMode){toast('Очистка личного бэклога будет доступна отдельным подтверждённым действием.');return}
  if(serverMode){toast('Сначала выйдите из режима просмотра общей базы, обновив страницу.');return}
@@ -1662,10 +1625,8 @@ function bindStatic(){
  document.querySelectorAll('.tab-btn').forEach(function(b){b.addEventListener('click',function(){switchTab(b.dataset.tab)})});
  document.querySelectorAll('[data-goto]').forEach(function(b){b.addEventListener('click',function(){switchTab(b.dataset.goto)})});
  document.getElementById('fab').addEventListener('click',openWidget);
- document.getElementById('load-server-btn').addEventListener('click',loadServerFeedback);
- document.getElementById('clear-admin-btn').addEventListener('click',clearAdminKey);
- const cta=document.getElementById('cta-widget');
- if(cta)cta.addEventListener('click',openWidget);
+ const cta=document.getElementById('cta-open-program');
+ if(cta)cta.addEventListener('click',openProgram);
  document.getElementById('f-search').addEventListener('input',function(e){ui.search=e.target.value;renderBacklog()});
 document.getElementById('f-project').addEventListener('change',function(e){setUnifiedProjectFilter(e.target.value)});
  document.getElementById('f-type').addEventListener('change',function(e){ui.type=e.target.value;renderBacklog()});

@@ -3,12 +3,12 @@
   'use strict';
   const dictionaries = {
     en: {
-      'Язык':'Language','Язык интерфейса':'Interface language','О VibeFeedback':'About VibeFeedback','Обзор':'Overview','📝 Форма':'📝 Feedback form',
+      'Язык':'Language','Язык интерфейса':'Interface language','О VibeFeedback':'About VibeFeedback','Обзор':'Overview','🔗 Подключение':'🔗 Integration','📝 Форма':'📝 Feedback form',
       '📊 Дашборд':'📊 Dashboard','🗂 Бэклог':'🗂 Backlog','👤 Аккаунт':'👤 Account','❓ Справка':'❓ Help',
       '✦ Платформа обратной связи нового поколения':'✦ Next-generation feedback platform',
       'Клиенты говорят.':'Customers speak.','Вы становитесь лучше.':'You get better.',
       'Собирайте идеи, вопросы и замечания в одном пространстве. Отвечайте клиентам прямо в переписке, превращайте обратную связь в действия и ничего не упускайте.':'Collect ideas, questions, and issues in one place. Reply to customers in the conversation, turn feedback into action, and never miss a thing.',
-      'Оставить отзыв':'Leave feedback','Открыть бэклог':'Open backlog',
+      'Оставить отзыв':'Leave feedback','Открыть бэклог':'Open backlog','Открыть программу':'Open workspace','Начать работать с программой':'Start using the program','Подключение обратной связи':'Feedback integration','Предварительный вид формы':'Form preview','Код подключения':'Integration code','Рабочее пространство':'Workspace','Аналитика':'Analytics',
       'Идея':'Idea','Ошибка':'Bug','Похвала':'Praise','Вопрос':'Question',
       'Новый':'New','В работе':'In progress','Готово':'Done','Отклонено':'Declined',
       'Высокий':'High','Средний':'Medium','Низкий':'Low',
