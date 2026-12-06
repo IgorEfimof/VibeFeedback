@@ -718,7 +718,7 @@ let state={items:[]};
 let adminApiKey='';
 let serverMode=false;
 let accountState={user:null,projects:[],csrf:''};
-let personalMode=false,personalProjectId='',personalProjectName='';
+let personalMode=false,personalProjectId='',personalProjectName='',unifiedInboxMode=false;
 let projectMembers=[];
 let accountMode='login';
 let accountNotice='';
@@ -977,7 +977,7 @@ function renderAccount(){
  if(accountState.user){
   html+='<h3 class="card-title">Вы вошли в систему</h3>'+
    '<p class="account-user"><b>'+esc(accountState.user.email)+'</b></p>'+
-   '<div class="account-project"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h4>Мои программы</h4><button class="btn primary sm" id="account-create-project" type="button">＋ Добавить программу</button></div>';
+   '<div class="account-project"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h4>Мои программы</h4><button class="btn primary sm" id="account-create-project" type="button">＋ Добавить программу</button></div><button class="btn primary wide" id="account-open-inbox" type="button" style="margin:12px 0">📥 Все сообщения · единый входящий чат</button>';
   if(accountState.projects.length){
    html+=accountState.projects.map(function(p){
     return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Служебный ID: '+esc(p.id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
@@ -1006,6 +1006,8 @@ function renderAccount(){
  if(registerTab)registerTab.addEventListener('click',function(){accountMode='register';accountNotice='';renderAccount()});
  const createProjectButton=document.getElementById('account-create-project');
  if(createProjectButton)createProjectButton.addEventListener('click',createAccountProject);
+ const inboxButton=document.getElementById('account-open-inbox');
+ if(inboxButton)inboxButton.addEventListener('click',loadUnifiedInbox);
  const form=document.getElementById('account-form');
  if(form)form.addEventListener('submit',submitAccountForm);
  root.querySelectorAll('[data-open-personal-backlog]').forEach(function(button){button.addEventListener('click',function(){loadPersonalBacklog(button.dataset.openPersonalBacklog,button.dataset.projectName||'Проект')})});
@@ -1148,7 +1150,7 @@ async function deleteAccount(){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.account_deleted)throw new Error(accountErrorMessage(result.error||'Не удалось удалить аккаунт'));
   accountState={user:null,projects:[],csrf:''};
-  personalMode=false;personalProjectId='';personalProjectName='';state.items=[];
+  personalMode=false;unifiedInboxMode=false;personalProjectId='';personalProjectName='';state.items=[];
   accountMode='login';accountNotice='Аккаунт, проекты, отзывы этих проектов и серверные сеансы удалены.';accountNoticeType='ok';
   renderAccount();renderAll();
  }catch(error){
@@ -1167,7 +1169,7 @@ async function logoutAccount(){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось завершить сеанс');
   accountState={user:null,projects:[],csrf:''};
-  personalMode=false;personalProjectId='';personalProjectName='';state.items=[];
+  personalMode=false;unifiedInboxMode=false;personalProjectId='';personalProjectName='';state.items=[];
   accountMode='login';accountNotice='Вы вышли из аккаунта.';accountNoticeType='ok';
   renderAccount();
  }catch(error){
@@ -1209,6 +1211,17 @@ async function handlePendingInvitation(){
  }catch(error){accountNotice='Не удалось принять приглашение: '+accountErrorMessage(error.message);accountNoticeType='error';renderAccount()}
 }
 
+async function loadUnifiedInbox(){
+ if(!accountState.user){toast('Сначала войдите в аккаунт.');return}
+ try{
+  const response=await fetch(API_BASE+'/api/account/inbox?limit=500',{method:'GET',credentials:'same-origin',cache:'no-store'});
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить входящие сообщения');
+  state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),projectId:String(row.project_id),projectName:String(row.project_name||'Программа'),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2',assigneeUserId:row.assignee_user_id||'',assigneeEmail:row.assignee_email||'',replyCount:Number(row.reply_count||0)}});
+  personalMode=true;unifiedInboxMode=true;serverMode=false;adminApiKey='';personalProjectId='';personalProjectName='Все программы';projectMembers=[];renderAll();switchTab('backlog');toast('Единый входящий чат: '+state.items.length+' сообщений из '+accountState.projects.length+' программ');
+ }catch(error){toast('Ошибка загрузки: '+error.message)}
+}
+function projectIdForItem(item){return unifiedInboxMode&&item&&item.projectId?item.projectId:personalProjectId}
 async function loadPersonalBacklog(projectId,projectName){
  if(!accountState.user){toast('Сначала войдите в аккаунт.');return}
  try{
@@ -1221,7 +1234,7 @@ async function loadPersonalBacklog(projectId,projectName){
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить личный бэклог');
   if(!result.project||String(result.project.id)!==String(projectId))throw new Error('Сервер вернул другой проект. Запрошен ID '+projectId+', получен '+String(result.project&&result.project.id||'не указан'));
   state.items=(result.items||[]).map(function(row){const ts=Date.parse(row.created_at);let tags=Array.isArray(row.tags)?row.tags:[];if(!tags.length&&row.tags_json){try{tags=JSON.parse(row.tags_json)}catch(e){tags=[]}}return {id:String(row.id),ts:Number.isFinite(ts)?ts:Date.now(),type:TYPES[row.type]?row.type:'idea',rating:row.rating===null?null:Number(row.rating),text:String(row.text||''),email:String(row.email||''),page:String(row.page||''),tags:tags,status:STATUS[row.status]?row.status:'new',priority:PRIORITY[row.priority]?row.priority:'p2',assigneeUserId:row.assignee_user_id||'',assigneeEmail:row.assignee_email||'',replyCount:Number(row.reply_count||0)}});
-  personalMode=true;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Бэклог: '+state.items.length+' отзывов · ID '+String(result.project.id)+' · роль '+String(result.project.member_role||'не указана'));
+  personalMode=true;unifiedInboxMode=false;serverMode=false;adminApiKey='';personalProjectId=projectId;personalProjectName=projectName||'Проект';renderAll();switchTab('backlog');toast('Бэклог: '+state.items.length+' отзывов · ID '+String(result.project.id)+' · роль '+String(result.project.member_role||'не указана'));
  }catch(error){toast('Ошибка загрузки: '+error.message)}
 }
 
@@ -1320,7 +1333,7 @@ function card(it){
  const tags=(it.tags||[]).length?'<div class="tagline">'+it.tags.map(function(t){return '<span class="chip tiny">'+esc(t)+'</span>'}).join('')+'</div>':'';
  const replies=personalMode?'<button class="reply-count" type="button" onclick="event.stopPropagation();openDetail(\''+it.id+'\')">💬 Ответы <b>'+Number(it.replyCount||0)+'</b></button>':'';
  return '<div class="kcard" draggable="true" data-id="'+it.id+'" onclick="openDetail(\''+it.id+'\')">'+
-  '<div class="kcard-top"><span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+
+  '<div class="kcard-top"><span class="badge" style="color:'+T.c+';background:'+T.c+'1f">'+T.i+' '+T.l+'</span>'+stars+'</div>'+(unifiedInboxMode?'<div class="tiny-note" style="margin:5px 0;font-weight:700">📁 '+esc(it.projectName||'Программа')+'</div>':'')+
   '<div class="txt">'+esc(cut(it.text,110))+'</div>'+tags+
   (personalMode&&it.assigneeEmail?'<div class="tiny-note" style="margin:5px 0">Ответственный: '+esc(it.assigneeEmail)+'</div>':'')+
   '<div class="kmeta"><span>'+fmtDate(it.ts)+'</span><span class="spill" title="'+esc(PRIORITY_HELP[it.priority||'p2'])+'" style="color:'+P.c+';border-color:'+P.c+'66">'+P.l+'</span></div>'+
@@ -1329,7 +1342,7 @@ function card(it){
 async function setStatus(id,st){
  const it=state.items.find(function(x){return x.id===id});
  if(!it||!STATUS[st])return;
- if(personalMode){try{const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({id:id,status:st,priority:it.priority||'p2',tags:it.tags||[]})});const result=await response.json().catch(function(){return {}});if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось обновить отзыв');it.status=st;renderAll();toast('Статус сохранён в личном бэклоге ✅')}catch(error){toast('Ошибка сохранения: '+error.message)}return}
+ if(personalMode){try{const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectIdForItem(it))+'/feedback',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({id:id,status:st,priority:it.priority||'p2',tags:it.tags||[]})});const result=await response.json().catch(function(){return {}});if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось обновить отзыв');it.status=st;renderAll();toast('Статус сохранён в личном бэклоге ✅')}catch(error){toast('Ошибка сохранения: '+error.message)}return}
  if(serverMode){
   if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
   try{
@@ -1375,10 +1388,10 @@ function openDetail(id){
  if(personalMode)loadTeamReplies(id);
 }
 async function loadTeamReplies(id){
- const host=document.getElementById('d-replies-list');if(!host||!personalMode)return;
+ const host=document.getElementById('d-replies-list');if(!host||!personalMode)return;const item=state.items.find(function(x){return x.id===id});const projectId=projectIdForItem(item);if(!projectId)return;
  host.innerHTML='<p class="tiny-note">Загружаем переписку…</p>';
  try{
-  const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback/'+encodeURIComponent(id)+'/replies',{method:'GET',credentials:'same-origin',cache:'no-store'});
+  const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback/'+encodeURIComponent(id)+'/replies',{method:'GET',credentials:'same-origin',cache:'no-store'});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось загрузить переписку');
   const replies=Array.isArray(result.replies)?result.replies:[];
@@ -1387,10 +1400,10 @@ async function loadTeamReplies(id){
  }catch(error){host.innerHTML='<p class="tiny-note">Ошибка загрузки: '+esc(error.message)+'</p>'}
 }
 async function sendTeamReply(id){
- const field=document.getElementById('d-reply-message'),message=field?field.value.trim():'';
+ const field=document.getElementById('d-reply-message'),message=field?field.value.trim():'';const item=state.items.find(function(x){return x.id===id});const projectId=projectIdForItem(item);if(!projectId)return;
  if(!message){toast('Напишите текст ответа.');return}
  try{
-  const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback/'+encodeURIComponent(id)+'/replies',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({message:message})});
+  const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback/'+encodeURIComponent(id)+'/replies',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({message:message})});
   const result=await response.json().catch(function(){return {}});
   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось отправить ответ');
   field.value='';await loadTeamReplies(id);toast('Ответ отправлен клиенту ✅');
@@ -1402,7 +1415,7 @@ async function saveDetail(id){
  const status=document.getElementById('d-status').value;
  const priority=document.getElementById('d-priority').value;
  const tags=document.getElementById('d-tags').value.split(',').map(function(s){return s.trim()}).filter(Boolean).slice(0,20);
- if(personalMode){try{const assigneeSelect=document.getElementById('d-assignee');const assigneeUserId=assigneeSelect?assigneeSelect.value:null;const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({id:id,status:status,priority:priority,tags:tags,assignee_user_id:assigneeUserId||null})});const result=await response.json().catch(function(){return {}});if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось сохранить изменения');it.status=status;it.priority=priority;it.tags=tags;it.assigneeUserId=assigneeUserId||'';const assigned=projectMembers.find(function(member){return member.user_id===it.assigneeUserId});it.assigneeEmail=assigned?assigned.email:'';closeOverlay('detail-overlay');renderAll();toast('Изменения сохранены в личном бэклоге ✅')}catch(error){toast('Ошибка сохранения: '+error.message)}return}
+ if(personalMode){try{const projectId=projectIdForItem(it);const assigneeSelect=document.getElementById('d-assignee');const assigneeUserId=assigneeSelect?assigneeSelect.value:null;const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},body:JSON.stringify({id:id,status:status,priority:priority,tags:tags,assignee_user_id:assigneeUserId||null})});const result=await response.json().catch(function(){return {}});if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось сохранить изменения');it.status=status;it.priority=priority;it.tags=tags;it.assigneeUserId=assigneeUserId||'';const assigned=projectMembers.find(function(member){return member.user_id===it.assigneeUserId});it.assigneeEmail=assigned?assigned.email:'';closeOverlay('detail-overlay');renderAll();toast('Изменения сохранены в личном бэклоге ✅')}catch(error){toast('Ошибка сохранения: '+error.message)}return}
  if(serverMode){
   if(!adminApiKey){toast('Сначала подключитесь как администратор.');return}
   try{
