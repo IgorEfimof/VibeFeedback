@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>VibeFeedback — управление клиентами</title>
+<style>
+:root{color-scheme:dark;--bg:#080d19;--panel:#111b2d;--line:rgba(160,177,215,.18);--text:#f4f7ff;--muted:#9cacc7;--violet:#8175ff;--pink:#d36bff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(800px 460px at 8% 0%,rgba(104,89,255,.2),transparent 65%),radial-gradient(700px 400px at 100% 10%,rgba(211,107,255,.12),transparent 65%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{width:min(1120px,calc(100% - 32px));margin:42px auto}.head{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:26px}.brand{font-weight:850;font-size:1.35rem;letter-spacing:-.04em}.brand span{background:linear-gradient(110deg,var(--violet),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}.sub{color:var(--muted);font-size:.9rem}
+.card{background:linear-gradient(145deg,rgba(18,28,47,.96),rgba(13,22,38,.98));border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0;box-shadow:0 18px 55px rgba(0,0,0,.2)}
+h1{font-size:clamp(1.6rem,4vw,2.2rem);letter-spacing:-.05em;margin:0 0 8px}h2{font-size:1.1rem;margin:0 0 15px}
+.row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.field{display:flex;flex-direction:column;gap:6px;flex:1;min-width:190px}label{font-size:.78rem;color:var(--muted)}
+input,select{width:100%;border:1px solid var(--line);border-radius:11px;background:#0b1425;color:var(--text);padding:11px 12px;font:inherit;min-height:43px}
+button{border:1px solid var(--line);border-radius:11px;padding:10px 15px;background:#202a43;color:var(--text);font:inherit;font-weight:700;cursor:pointer}button.primary{border:0;background:linear-gradient(110deg,#7167ff,#a15cf5 58%,#d36bff)}button:disabled{opacity:.55;cursor:wait}
+.note{font-size:.82rem;color:var(--muted);margin:10px 0 0}.status{margin-top:12px;font-size:.88rem;color:#c5caff}.status.error{color:#ffaaaa}.status.ok{color:#87e8c1}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);font-size:.86rem}th{color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}td small{display:block;color:var(--muted);margin-top:3px}.pill{display:inline-block;padding:4px 8px;border-radius:99px;background:rgba(129,117,255,.14);color:#d8d2ff;font-size:.72rem}.pill.pending{background:rgba(245,158,11,.12);color:#fbd38d}.pill.suspended{background:rgba(248,113,113,.12);color:#fca5a5}.pill.expired{background:rgba(148,163,184,.14);color:#cbd5e1}.empty{padding:25px;text-align:center;color:var(--muted)}
+#workspace[hidden],#editor[hidden]{display:none}
+@media(max-width:600px){main{width:min(100% - 20px,1120px);margin:22px auto}.card{padding:16px}.head{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+ <header class="head"><div class="brand">✦ <span>VibeFeedback</span> Control</div><div class="sub">Закрытая панель управления клиентским доступом</div></header>
+ <section class="card">
+  <h1>Клиенты и доступ</h1>
+  <p class="sub">Открывайте доступ после согласования подключения. Срок и количество программ проверяются сервером.</p>
+  <div class="row">
+   <div class="field"><label for="admin-key">Секрет администратора · ADMIN_API_KEY</label><input id="admin-key" type="password" autocomplete="off" placeholder="Введите секретный ключ"></div>
+   <button class="primary" id="connect">Подключиться</button>
+   <button id="clear">Очистить ключ</button>
+  </div>
+  <p class="note">Ключ хранится только в памяти этой вкладки и не записывается в браузер. Не используйте панель на чужом устройстве.</p>
+  <div id="status" class="status" role="status"></div>
+ </section>
+ <section id="workspace" hidden>
+  <section class="card">
+   <div class="row" style="align-items:center;justify-content:space-between"><h2 style="margin:0">Список аккаунтов</h2><button id="reload">↻ Обновить</button></div>
+   <div id="customers" class="table-wrap"><div class="empty">Загрузка…</div></div>
+  </section>
+  <section class="card" id="editor" hidden>
+   <h2>Подключение клиента</h2>
+   <p class="sub" id="selected-email"></p>
+   <input type="hidden" id="user-id">
+   <div class="row">
+    <div class="field"><label for="access-status">Статус доступа</label><select id="access-status"><option value="pending">Ожидает подключения</option><option value="active">Доступ открыт</option><option value="suspended">Доступ приостановлен</option></select></div>
+    <div class="field"><label for="max-projects">Количество программ по тарифу</label><input id="max-projects" type="number" min="1" max="50" value="1"></div>
+    <div class="field"><label for="expires">Доступ до (пусто — без срока)</label><input id="expires" type="date"></div>
+   </div>
+   <div class="field" style="margin-top:14px"><label for="project-name">Название подключаемой программы / первого проекта</label><input id="project-name" maxlength="80" placeholder="Например, Dizainer"></div>
+   <div class="row" style="margin-top:16px"><button class="primary" id="save">Сохранить и применить</button><button id="cancel">Отмена</button></div>
+   <p class="note">При открытии доступа клиент увидит своё рабочее пространство. Приостановка блокирует рабочие API-функции и публичную форму, не удаляя данные.</p>
+  </section>
+ </section>
+</main>
+<script>
+(function(){
+ 'use strict';
+ var API_BASE=location.hostname.endsWith('.github.io')?'https://vibefeedback-api.rromanov2023.workers.dev':'';
+ var key='',customers=[];
+ var el=function(id){return document.getElementById(id)};
+ var escapeHtml=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+ function status(message,type){el('status').textContent=message||'';el('status').className='status '+(type||'')}
+ function authHeaders(){return {'Authorization':'Bearer '+key,'Content-Type':'application/json'}}
+ function formatDate(value){if(!value)return '—';var d=new Date(value);return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('ru-RU')}
+ async function loadCustomers(){
+  if(!key)return;
+  status('Получаем список клиентов…');
+  try{
+   var response=await fetch(API_BASE+'/api/admin/customers',{headers:authHeaders(),cache:'no-store'});
+   var result=await response.json().catch(function(){return {}});
+   if(!response.ok||!result.ok)throw new Error(response.status===401?'Ключ не принят.':(result.error||'Не удалось получить клиентов.'));
+   customers=Array.isArray(result.customers)?result.customers:[];
+   renderCustomers();el('workspace').hidden=false;status('Клиентов в системе: '+customers.length,'ok');
+  }catch(error){el('workspace').hidden=true;status(error.message,'error')}
+ }
+ function renderCustomers(){
+  var host=el('customers');
+  if(!customers.length){host.innerHTML='<div class="empty">Пока нет клиентских аккаунтов.</div>';return}
+  host.innerHTML='<table><thead><tr><th>Клиент</th><th>Создан</th><th>Доступ</th><th>Программы</th><th>До</th><th></th></tr></thead><tbody>'+
+   customers.map(function(c){
+    var state=c.access_status||'pending';
+    var expired=state==='active'&&c.access_expires_at&&new Date(c.access_expires_at).getTime()<=Date.now();
+    if(expired)state='expired';
+    var label=state==='active'?'Открыт':state==='suspended'?'Приостановлен':state==='expired'?'Истёк':'Ожидает';
+    return '<tr><td><b>'+escapeHtml(c.email)+'</b><small>'+escapeHtml(c.id)+'</small></td><td>'+formatDate(c.created_at)+'</td><td><span class="pill '+escapeHtml(state)+'">'+label+'</span></td><td>'+Number(c.project_count||0)+' / '+Number(c.max_projects||1)+'</td><td>'+formatDate(c.access_expires_at)+'</td><td><button data-edit="'+escapeHtml(c.id)+'">Настроить</button></td></tr>';
+   }).join('')+'</tbody></table>';
+  host.querySelectorAll('[data-edit]').forEach(function(button){button.addEventListener('click',function(){editCustomer(button.getAttribute('data-edit'))})});
+ }
+ function editCustomer(id){
+  var c=customers.find(function(item){return item.id===id});if(!c)return;
+  el('user-id').value=c.id;el('selected-email').textContent=c.email;
+  var expired=(c.access_status||'pending')==='active'&&c.access_expires_at&&new Date(c.access_expires_at).getTime()<=Date.now();
+  el('access-status').value=expired?'pending':(c.access_status||'pending');
+  el('max-projects').value=String(c.max_projects||1);
+  el('expires').value=!expired&&c.access_expires_at?new Date(c.access_expires_at).toISOString().slice(0,10):'';
+  el('project-name').value='';
+  el('editor').hidden=false;el('editor').scrollIntoView({behavior:'smooth',block:'start'});
+ }
+ async function saveAccess(){
+  var id=el('user-id').value;
+  var max=Number(el('max-projects').value);
+  if(!Number.isInteger(max)||max<1||max>50){status('Количество программ должно быть от 1 до 50.','error');return}
+  var expires=null;
+  if(el('expires').value){var d=new Date(el('expires').value+'T23:59:59');if(Number.isNaN(d.getTime())){status('Проверьте дату окончания.','error');return}expires=d.toISOString()}
+  var body={status:el('access-status').value,max_projects:max,expires_at:expires};
+  var projectName=el('project-name').value.trim();if(projectName)body.project_name=projectName;
+  el('save').disabled=true;status('Сохраняем настройки клиента…');
+  try{
+   var response=await fetch(API_BASE+'/api/admin/customers/'+encodeURIComponent(id)+'/access',{method:'PATCH',headers:authHeaders(),body:JSON.stringify(body)});
+   var result=await response.json().catch(function(){return {}});
+   if(!response.ok||!result.ok)throw new Error(result.error||'Не удалось изменить доступ.');
+   el('editor').hidden=true;status('Настройки клиента сохранены.','ok');await loadCustomers();
+  }catch(error){status(error.message,'error')}
+  finally{el('save').disabled=false}
+ }
+ el('connect').addEventListener('click',function(){key=el('admin-key').value.trim();if(!key){status('Введите секрет администратора.','error');return}loadCustomers()});
+ el('reload').addEventListener('click',loadCustomers);
+ el('save').addEventListener('click',saveAccess);
+ el('cancel').addEventListener('click',function(){el('editor').hidden=true});
+ el('clear').addEventListener('click',function(){key='';customers=[];el('admin-key').value='';el('workspace').hidden=true;el('editor').hidden=true;status('Ключ очищен из памяти страницы.')});
+ el('admin-key').addEventListener('keydown',function(event){if(event.key==='Enter')el('connect').click()});
+})();
+</script>
+</body>
+</html>

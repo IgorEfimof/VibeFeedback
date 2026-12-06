@@ -4,6 +4,7 @@ compatibility_date = "2026-11-26"
 
 [vars]
 ALLOWED_ORIGINS = "https://vibefeedback.pages.dev,https://*.vibefeedback.pages.dev"
+AUTO_ACTIVATE_SIGNUPS = "true"
 
 [[d1_databases]]
 binding = "DB"

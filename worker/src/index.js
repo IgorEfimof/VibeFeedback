@@ -165,7 +165,7 @@ async function currentUser(request, env) {
   const tokenHash = await sha256(token);
   const now = new Date().toISOString();
   const row = await env.DB.prepare(
-    "SELECT s.id AS session_id, s.user_id, s.expires_at, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.disabled_at IS NULL LIMIT 1"
+    "SELECT s.id AS session_id, s.user_id, s.expires_at, u.email, u.access_status, u.access_expires_at, u.max_projects FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.disabled_at IS NULL LIMIT 1"
   ).bind(tokenHash, now).first();
   if (!row) return null;
   await env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(now, row.session_id).run();
@@ -273,11 +273,13 @@ async function authRegister(request, env, cors) {
   const hash = await passwordHash(password, salt);
   const projectId = crypto.randomUUID();
   const publicId = randomToken(18);
+  const accessStatus = String(env.AUTO_ACTIVATE_SIGNUPS || "").toLowerCase() === "true" ? "active" : "pending";
+  const maxProjects = accessStatus === "active" ? 50 : 1;
   try {
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO users (id, email, password_hash, password_salt, password_algorithm, password_iterations, password_hash_version, created_at, updated_at) VALUES (?, ?, ?, ?, 'PBKDF2-SHA-256', ?, ?, ?, ?)"
-      ).bind(userId, email, toBase64(hash), toBase64(salt), PASSWORD_ITERATIONS, PASSWORD_VERSION, now, now),
+        "INSERT INTO users (id, email, password_hash, password_salt, password_algorithm, password_iterations, password_hash_version, access_status, max_projects, created_at, updated_at) VALUES (?, ?, ?, ?, 'PBKDF2-SHA-256', ?, ?, ?, ?, ?, ?)"
+      ).bind(userId, email, toBase64(hash), toBase64(salt), PASSWORD_ITERATIONS, PASSWORD_VERSION, accessStatus, maxProjects, now, now),
       env.DB.prepare(
         "INSERT INTO projects (id, owner_user_id, name, public_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
       ).bind(projectId, userId, "Мой первый проект", publicId, now, now),
@@ -293,7 +295,8 @@ async function authRegister(request, env, cors) {
     return response({
       ok: true,
       user: { id: userId, email },
-      project: { id: projectId, name: "Мой первый проект", public_id: publicId },
+      project: accessStatus === "active" ? { id: projectId, name: "Мой первый проект", public_id: publicId } : null,
+      access: { status: accessStatus, active: accessStatus === "active", expires_at: null, max_projects: maxProjects },
       csrf_token: session.csrf,
       email_verification_required: false,
       password_reset_available: false
@@ -352,12 +355,19 @@ async function authLogin(request, env, cors) {
 async function authMe(request, env, cors) {
   const user = await currentUser(request, env);
   if (!user) return response({ authenticated: false }, 200, cors);
-  const projects = await env.DB.prepare(
+  const accessActive = user.access_status === "active" && (!user.access_expires_at || user.access_expires_at > new Date().toISOString());
+  const projects = accessActive ? await env.DB.prepare(
     "SELECT p.id, p.name, p.public_id, p.created_at, pm.role AS member_role FROM project_members pm JOIN projects p ON p.id = pm.project_id WHERE pm.user_id = ? AND pm.status = 'active' AND p.archived_at IS NULL ORDER BY p.created_at ASC"
-  ).bind(user.user_id).all();
+  ).bind(user.user_id).all() : { results: [] };
   return response({
     authenticated: true,
     user: { id: user.user_id, email: user.email },
+    access: {
+      status: user.access_status === "active" && !accessActive ? "expired" : user.access_status,
+      active: accessActive,
+      expires_at: user.access_expires_at || null,
+      max_projects: Number(user.max_projects || 1)
+    },
     projects: projects.results || [],
     csrf_token: getCookie(request, CSRF_COOKIE),
     email_verification_required: false,
@@ -383,9 +393,20 @@ async function authLogout(request, env, cors) {
 }
 
 
+function accountAccessError(user, cors) {
+  const active = user?.access_status === "active" && (!user.access_expires_at || user.access_expires_at > new Date().toISOString());
+  return active ? null : response({
+    error: user?.access_status === "active" ? "Access expired" : "Access is not enabled",
+    code: user?.access_status === "active" ? "ACCESS_EXPIRED" : "ACCESS_PENDING",
+    message: "Доступ к VibeFeedback пока не открыт. Дождитесь подключения программы разработчиком."
+  }, 403, cors);
+}
+
 async function requireOwnedProject(request, env, projectId, cors) {
   const user = await currentUser(request, env);
   if (!user) return { error: response({ error: "Authentication required" }, 401, cors) };
+  const accessError = accountAccessError(user, cors);
+  if (accessError) return { error: accessError };
   if (!projectId || projectId.length > 100)
     return { error: response({ error: "Invalid project id" }, 400, cors) };
   const project = await env.DB.prepare(
@@ -413,6 +434,8 @@ async function listProjectFeedback(request, env, cors, projectId) {
 async function listAccountInbox(request, env, cors) {
   const user = await currentUser(request, env);
   if (!user) return response({ error: "Authentication required" }, 401, cors);
+  const accessError = accountAccessError(user, cors);
+  if (accessError) return accessError;
   const url = new URL(request.url);
   const requestedLimit = Number(url.searchParams.get("limit") || 200);
   const limit = Number.isFinite(requestedLimit) ? Math.min(500, Math.max(1, Math.trunc(requestedLimit))) : 200;
@@ -432,8 +455,8 @@ async function listPublicProjectFeed(request, env, cors, publicId) {
     return response({ error: "Слишком много запросов к публичной ленте. Попробуйте позже." }, 429, cors);
   if (!publicId || publicId.length > 100) return response({ error: "Invalid project identifier" }, 400, cors);
   const project = await env.DB.prepare(
-    "SELECT id, name FROM projects WHERE public_id = ? AND archived_at IS NULL LIMIT 1"
-  ).bind(publicId).first();
+    "SELECT p.id, p.name FROM projects p JOIN users u ON u.id = p.owner_user_id WHERE p.public_id = ? AND p.archived_at IS NULL AND u.access_status = 'active' AND (u.access_expires_at IS NULL OR u.access_expires_at > ?) LIMIT 1"
+  ).bind(publicId, new Date().toISOString()).first();
   if (!project) return response({ error: "Project not found" }, 404, cors);
   const requestedLimit = Number(new URL(request.url).searchParams.get("limit") || 50);
   const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.trunc(requestedLimit))) : 50;
@@ -487,8 +510,8 @@ async function createPublicProjectPost(request, env, cors, publicId) {
     return response({ error: "Сообщение должно содержать от 3 до 5000 символов." }, 400, cors);
   if (!validFeedbackEmail(email)) return response({ error: "Invalid email address" }, 400, cors);
   const project = await env.DB.prepare(
-    "SELECT id FROM projects WHERE public_id = ? AND archived_at IS NULL LIMIT 1"
-  ).bind(publicId).first();
+    "SELECT p.id FROM projects p JOIN users u ON u.id = p.owner_user_id WHERE p.public_id = ? AND p.archived_at IS NULL AND u.access_status = 'active' AND (u.access_expires_at IS NULL OR u.access_expires_at > ?) LIMIT 1"
+  ).bind(publicId, new Date().toISOString()).first();
   if (!project) return response({ error: "Project not found" }, 404, cors);
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
@@ -638,6 +661,8 @@ async function acceptProjectInvitation(request, env, cors) {
   if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
   const user = await currentUser(request, env);
   if (!user) return response({ error: "Authentication required" }, 401, cors);
+  const accessError = accountAccessError(user, cors);
+  if (accessError) return accessError;
   const parsed = await parseJson(request);
   if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
   const token = typeof parsed.value.token === "string" ? parsed.value.token.trim() : "";
@@ -766,6 +791,8 @@ async function createProject(request, env, cors) {
   if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
   const user = await currentUser(request, env);
   if (!user) return response({ error: "Authentication required" }, 401, cors);
+  const accessError = accountAccessError(user, cors);
+  if (accessError) return accessError;
   const parsed = await parseJson(request);
   if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
   const name = typeof parsed.value.name === "string" ? parsed.value.name.trim() : "";
@@ -774,8 +801,9 @@ async function createProject(request, env, cors) {
   const count = await env.DB.prepare(
     "SELECT COUNT(*) AS total FROM projects WHERE owner_user_id = ? AND archived_at IS NULL"
   ).bind(user.user_id).first();
-  if (Number(count?.total || 0) >= 50)
-    return response({ error: "The project limit (50) has been reached." }, 409, cors);
+  const projectLimit = Math.min(50, Math.max(1, Number(user.max_projects || 1)));
+  if (Number(count?.total || 0) >= projectLimit)
+    return response({ error: "The project limit (" + projectLimit + ") has been reached." }, 409, cors);
   const id = crypto.randomUUID();
   const publicId = randomToken(18);
   const now = new Date().toISOString();
@@ -795,6 +823,57 @@ async function createProject(request, env, cors) {
   }
 }
 
+async function adminCustomers(request, env, cors) {
+  const supplied = request.headers.get("Authorization") || "";
+  if (!env.ADMIN_API_KEY || supplied !== "Bearer " + env.ADMIN_API_KEY)
+    return response({ error: "Unauthorized" }, 401, cors);
+  const result = await env.DB.prepare(
+    "SELECT u.id, u.email, u.created_at, u.access_status, u.access_expires_at, u.max_projects, COUNT(p.id) AS project_count FROM users u LEFT JOIN projects p ON p.owner_user_id = u.id AND p.archived_at IS NULL WHERE u.disabled_at IS NULL GROUP BY u.id ORDER BY u.created_at DESC LIMIT 500"
+  ).all();
+  return response({ ok: true, customers: result.results || [] }, 200, cors);
+}
+
+async function updateCustomerAccess(request, env, cors, userId) {
+  const supplied = request.headers.get("Authorization") || "";
+  if (!env.ADMIN_API_KEY || supplied !== "Bearer " + env.ADMIN_API_KEY)
+    return response({ error: "Unauthorized" }, 401, cors);
+  if (!userId || userId.length > 100)
+    return response({ error: "Invalid customer id" }, 400, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const body = parsed.value;
+  const status = body.status;
+  if (!["active", "pending", "suspended"].includes(status))
+    return response({ error: "Status must be active, pending, or suspended." }, 400, cors);
+  const hasExpiresAt = Object.prototype.hasOwnProperty.call(body, "expires_at");
+  let expiresAt = null;
+  if (hasExpiresAt && body.expires_at !== null && body.expires_at !== "") {
+    const timestamp = Date.parse(body.expires_at);
+    if (!Number.isFinite(timestamp)) return response({ error: "Invalid access expiration date." }, 400, cors);
+    expiresAt = new Date(timestamp).toISOString();
+    if (expiresAt <= new Date().toISOString()) return response({ error: "Expiration date must be in the future." }, 400, cors);
+  }
+  const maxProjects = body.max_projects === undefined ? null : Number(body.max_projects);
+  if (maxProjects !== null && (!Number.isInteger(maxProjects) || maxProjects < 1 || maxProjects > 50))
+    return response({ error: "max_projects must be an integer from 1 to 50." }, 400, cors);
+  const projectName = body.project_name === undefined ? null : String(body.project_name).trim();
+  if (projectName !== null && (projectName.length < 2 || projectName.length > 80))
+    return response({ error: "project_name must contain 2–80 characters." }, 400, cors);
+  const now = new Date().toISOString();
+  const customer = await env.DB.prepare("SELECT id FROM users WHERE id = ? AND disabled_at IS NULL LIMIT 1").bind(userId).first();
+  if (!customer) return response({ error: "Customer not found" }, 404, cors);
+  const statements = [
+    env.DB.prepare("UPDATE users SET access_status = ?, access_expires_at = CASE WHEN ? = 1 THEN ? ELSE access_expires_at END, max_projects = COALESCE(?, max_projects), access_granted_at = CASE WHEN ? = 'active' THEN COALESCE(access_granted_at, ?) ELSE access_granted_at END, access_updated_at = ? WHERE id = ?")
+      .bind(status, hasExpiresAt ? 1 : 0, expiresAt, maxProjects, status, now, now, userId)
+  ];
+  if (projectName !== null) {
+    statements.push(env.DB.prepare("UPDATE projects SET name = ?, updated_at = ? WHERE id = (SELECT id FROM projects WHERE owner_user_id = ? AND archived_at IS NULL ORDER BY created_at ASC LIMIT 1)")
+      .bind(projectName, now, userId));
+  }
+  await env.DB.batch(statements);
+  return response({ ok: true, customer: { id: userId, access_status: status, access_expires_at: expiresAt, max_projects: maxProjects } }, 200, cors);
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   const cors = corsHeaders(request, env);
@@ -804,6 +883,12 @@ async function handle(request, env) {
     return new Response(null, { status: 204, headers: cors });
   }
   if (!allowedOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+
+  if (url.pathname === "/api/admin/customers" && request.method === "GET")
+    return adminCustomers(request, env, cors);
+  const customerAccessMatch = url.pathname.match(/^\/api\/admin\/customers\/([^/]+)\/access$/);
+  if (customerAccessMatch && request.method === "PATCH")
+    return updateCustomerAccess(request, env, cors, decodeURIComponent(customerAccessMatch[1]));
 
   if (url.pathname === "/api/health" && request.method === "GET") {
     return response({ ok: true, service: "VibeFeedback API", version: 1 }, 200, cors);
@@ -827,6 +912,8 @@ async function handle(request, env) {
   if (url.pathname === "/api/auth/export" && request.method === "GET") {
     const user = await currentUser(request, env);
     if (!user) return response({ error: "Authentication required" }, 401, cors);
+    const accessError = accountAccessError(user, cors);
+    if (accessError) return accessError;
     const projectsResult = await env.DB.prepare(
       "SELECT id, name, public_id, created_at, updated_at, archived_at FROM projects WHERE owner_user_id = ? ORDER BY created_at ASC"
     ).bind(user.user_id).all();
@@ -994,13 +1081,15 @@ async function handle(request, env) {
       return response({ error: "Rating must be between 1 and 5" }, 400, cors);
     if (!validFeedbackEmail(email)) return response({ error: "Invalid email address" }, 400, cors);
 
-    let projectId = "default";
+    let projectId = "";
     const projectPublicId = typeof body.project_public_id === "string" ? body.project_public_id.trim() : "";
+    if (!projectPublicId)
+      return response({ error: "Project identifier is required." }, 400, cors);
     if (projectPublicId) {
       if (projectPublicId.length > 100) return response({ error: "Invalid project identifier" }, 400, cors);
       const project = await env.DB.prepare(
-        "SELECT id FROM projects WHERE public_id = ? AND archived_at IS NULL LIMIT 1"
-      ).bind(projectPublicId).first();
+        "SELECT p.id FROM projects p JOIN users u ON u.id = p.owner_user_id WHERE p.public_id = ? AND p.archived_at IS NULL AND u.access_status = 'active' AND (u.access_expires_at IS NULL OR u.access_expires_at > ?) LIMIT 1"
+      ).bind(projectPublicId, new Date().toISOString()).first();
       if (!project) return response({ error: "Project not found" }, 404, cors);
       projectId = project.id;
     }

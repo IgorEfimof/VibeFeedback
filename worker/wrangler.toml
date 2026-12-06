@@ -4,6 +4,7 @@ compatibility_date = "2026-11-26"
 
 [vars]
 ALLOWED_ORIGINS = "https://igorefimof.github.io,https://vibefeedback.pages.dev"
+AUTO_ACTIVATE_SIGNUPS = "false"
 
 [[d1_databases]]
 binding = "DB"
