@@ -741,6 +741,41 @@ function validFeedbackEmail(value) {
     value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
 }
 
+
+async function createProject(request, env, cors) {
+  if (!requireBrowserOrigin(request, env)) return response({ error: "Origin is not allowed" }, 403, cors);
+  if (!validCsrf(request)) return response({ error: "CSRF validation failed" }, 403, cors);
+  const user = await currentUser(request, env);
+  if (!user) return response({ error: "Authentication required" }, 401, cors);
+  const parsed = await parseJson(request);
+  if (!parsed.ok) return response({ error: parsed.error }, 400, cors);
+  const name = typeof parsed.value.name === "string" ? parsed.value.name.trim() : "";
+  if (name.length < 2 || name.length > 80)
+    return response({ error: "Project name must contain 2–80 characters." }, 400, cors);
+  const count = await env.DB.prepare(
+    "SELECT COUNT(*) AS total FROM projects WHERE owner_user_id = ? AND archived_at IS NULL"
+  ).bind(user.user_id).first();
+  if (Number(count?.total || 0) >= 50)
+    return response({ error: "The project limit (50) has been reached." }, 409, cors);
+  const id = crypto.randomUUID();
+  const publicId = randomToken(18);
+  const now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO projects (id, owner_user_id, name, public_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(id, user.user_id, name, publicId, now, now),
+      env.DB.prepare(
+        "INSERT INTO project_members (project_id, user_id, role, status, joined_at) VALUES (?, ?, 'owner', 'active', ?)"
+      ).bind(id, user.user_id, now)
+    ]);
+    return response({ ok: true, project: { id, name, public_id: publicId, member_role: "owner" } }, 201, cors);
+  } catch (error) {
+    console.error("Project creation failed:", error?.message || "unknown error");
+    return response({ error: "Could not create project." }, 500, cors);
+  }
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   const cors = corsHeaders(request, env);
@@ -764,7 +799,10 @@ async function handle(request, env) {
   if (url.pathname === "/api/auth/logout" && request.method === "POST")
     return authLogout(request, env, cors);
 
-  if (url.pathname === "/api/auth/export" && request.method === "GET") {
+  if (url.pathname === "/api/projects" && request.method === "POST")
+    return createProject(request, env, cors);
+
+  if (url.pathname === "/api/auth/export" && request.method === "GET")
     const user = await currentUser(request, env);
     if (!user) return response({ error: "Authentication required" }, 401, cors);
     const projectsResult = await env.DB.prepare(
