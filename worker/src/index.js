@@ -295,7 +295,7 @@ async function authRegister(request, env, cors) {
     return response({
       ok: true,
       user: { id: userId, email },
-      project: { id: projectId, name: "Мой первый проект", public_id: publicId },
+      project: accessStatus === "active" ? { id: projectId, name: "Мой первый проект", public_id: publicId } : null,
       access: { status: accessStatus, active: accessStatus === "active", expires_at: null, max_projects: maxProjects },
       csrf_token: session.csrf,
       email_verification_required: false,
@@ -845,8 +845,9 @@ async function updateCustomerAccess(request, env, cors, userId) {
   const status = body.status;
   if (!["active", "pending", "suspended"].includes(status))
     return response({ error: "Status must be active, pending, or suspended." }, 400, cors);
+  const hasExpiresAt = Object.prototype.hasOwnProperty.call(body, "expires_at");
   let expiresAt = null;
-  if (body.expires_at !== undefined && body.expires_at !== null && body.expires_at !== "") {
+  if (hasExpiresAt && body.expires_at !== null && body.expires_at !== "") {
     const timestamp = Date.parse(body.expires_at);
     if (!Number.isFinite(timestamp)) return response({ error: "Invalid access expiration date." }, 400, cors);
     expiresAt = new Date(timestamp).toISOString();
@@ -862,8 +863,8 @@ async function updateCustomerAccess(request, env, cors, userId) {
   const customer = await env.DB.prepare("SELECT id FROM users WHERE id = ? AND disabled_at IS NULL LIMIT 1").bind(userId).first();
   if (!customer) return response({ error: "Customer not found" }, 404, cors);
   const statements = [
-    env.DB.prepare("UPDATE users SET access_status = ?, access_expires_at = ?, max_projects = COALESCE(?, max_projects), access_granted_at = CASE WHEN ? = 'active' THEN COALESCE(access_granted_at, ?) ELSE access_granted_at END, access_updated_at = ? WHERE id = ?")
-      .bind(status, expiresAt, maxProjects, status, now, now, userId)
+    env.DB.prepare("UPDATE users SET access_status = ?, access_expires_at = CASE WHEN ? = 1 THEN ? ELSE access_expires_at END, max_projects = COALESCE(?, max_projects), access_granted_at = CASE WHEN ? = 'active' THEN COALESCE(access_granted_at, ?) ELSE access_granted_at END, access_updated_at = ? WHERE id = ?")
+      .bind(status, hasExpiresAt ? 1 : 0, expiresAt, maxProjects, status, now, now, userId)
   ];
   if (projectName !== null) {
     statements.push(env.DB.prepare("UPDATE projects SET name = ?, updated_at = ? WHERE id = (SELECT id FROM projects WHERE owner_user_id = ? AND archived_at IS NULL ORDER BY created_at ASC LIMIT 1)")
