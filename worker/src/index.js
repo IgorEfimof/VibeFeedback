@@ -416,7 +416,8 @@ async function listPublicProjectFeed(request, env, cors, publicId) {
     "SELECT id, name FROM projects WHERE public_id = ? AND archived_at IS NULL LIMIT 1"
   ).bind(publicId).first();
   if (!project) return response({ error: "Project not found" }, 404, cors);
-  const limit = Math.min(100, Math.max(1, Number(new URL(request.url).searchParams.get("limit") || 50)));
+  const requestedLimit = Number(new URL(request.url).searchParams.get("limit") || 50);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.trunc(requestedLimit))) : 50;
   const postsResult = await env.DB.prepare(
     "SELECT id, type, text, created_at FROM feedback WHERE project_id = ? AND public_visible = 1 ORDER BY created_at DESC LIMIT ?"
   ).bind(project.id, limit).all();
@@ -512,14 +513,15 @@ async function createTeamReply(request, env, cors, projectId, feedbackId) {
   if (message.length < 1 || message.length > 4000)
     return response({ error: "Ответ должен содержать от 1 до 4000 символов." }, 400, cors);
   const feedback = await env.DB.prepare(
-    "SELECT id FROM feedback WHERE id = ? AND project_id = ? LIMIT 1"
+    "SELECT id, public_visible FROM feedback WHERE id = ? AND project_id = ? LIMIT 1"
   ).bind(feedbackId, access.project.id).first();
   if (!feedback) return response({ error: "Feedback not found in this project" }, 404, cors);
+  const publicVisible = feedback.public_visible === 1 ? 1 : 0;
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   await env.DB.prepare(
-    "INSERT INTO feedback_replies (id, feedback_id, project_id, author_type, author_user_id, author_label, message, created_at, public_visible) VALUES (?, ?, ?, 'team', ?, 'Команда', ?, ?, 1)"
-  ).bind(id, feedbackId, access.project.id, access.user.user_id, message, createdAt).run();
+    "INSERT INTO feedback_replies (id, feedback_id, project_id, author_type, author_user_id, author_label, message, created_at, public_visible) VALUES (?, ?, ?, 'team', ?, 'Команда', ?, ?, ?)"
+  ).bind(id, feedbackId, access.project.id, access.user.user_id, message, createdAt, publicVisible).run();
   return response({ ok: true, reply: { id, author_type: "team", author_label: "Команда", message, created_at: createdAt } }, 201, cors);
 }
 
