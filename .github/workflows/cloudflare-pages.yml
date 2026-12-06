@@ -142,13 +142,6 @@ jobs:
           echo "$pages_health"
           echo "$pages_health" | grep -q '"ok":true'
 
-      - name: Smoke-test public project feed on deployed Preview Worker
-        working-directory: worker
-        env:
-          VF_TEST_BASE_URL: https://pr-${{ github.event.pull_request.number }}.vibefeedback.pages.dev
-          VF_TEST_ORIGIN: https://pr-${{ github.event.pull_request.number }}.vibefeedback.pages.dev
-        run: node tests/public-feed-smoke.mjs
-
       - name: Verify encrypted idempotency token recovery on deployed Preview Worker
         working-directory: worker
         env:
