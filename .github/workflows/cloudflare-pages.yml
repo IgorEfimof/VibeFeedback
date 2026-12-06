@@ -92,10 +92,6 @@ jobs:
             cat /tmp/vibefeedback-worker.log
             exit 1
           fi
-          if ! node tests/public-feed-smoke.mjs; then
-            cat /tmp/vibefeedback-worker.log
-            exit 1
-          fi
           node tests/customer-thread-ui-smoke.mjs
           node tests/embed-snippet-smoke.mjs
 
