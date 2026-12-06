@@ -74,8 +74,12 @@ jobs:
           npx --yes wrangler@4 d1 migrations apply vibefeedback-db --local
           npx --yes wrangler@4 dev --local --var AUTO_ACTIVATE_SIGNUPS:true --ip 127.0.0.1 --port 8787 --log-level error > /tmp/vibefeedback-worker.log 2>&1 &
           worker_pid=$!
+          access_worker_pid=""
           cleanup() {
             kill "$worker_pid" 2>/dev/null || true
+            if [ -n "$access_worker_pid" ]; then
+              kill "$access_worker_pid" 2>/dev/null || true
+            fi
           }
           trap cleanup EXIT
           ready=0
@@ -113,6 +117,29 @@ jobs:
           fi
           node tests/customer-thread-ui-smoke.mjs
           node tests/embed-snippet-smoke.mjs
+
+          kill "$worker_pid" 2>/dev/null || true
+          wait "$worker_pid" 2>/dev/null || true
+          npx --yes wrangler@4 dev --local --var AUTO_ACTIVATE_SIGNUPS:false --var ADMIN_API_KEY:local-test-key --ip 127.0.0.1 --port 8788 --log-level error > /tmp/vibefeedback-access-worker.log 2>&1 &
+          access_worker_pid=$!
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:8788/api/health >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$access_worker_pid" 2>/dev/null; then
+              cat /tmp/vibefeedback-access-worker.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/vibefeedback-access-worker.log
+            echo "Access-control Worker did not become ready."
+            exit 1
+          fi
+          VF_TEST_BASE_URL=http://127.0.0.1:8788 VF_TEST_ADMIN_API_KEY=local-test-key node tests/access-control-smoke.mjs
 
   deploy_preview:
     if: github.event_name == 'pull_request'
