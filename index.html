@@ -977,7 +977,7 @@ function renderAccount(){
  if(accountState.user){
   html+='<h3 class="card-title">Вы вошли в систему</h3>'+
    '<p class="account-user"><b>'+esc(accountState.user.email)+'</b></p>'+
-   '<div class="account-project"><h4>Ваши проекты</h4>';
+   '<div class="account-project"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h4>Мои программы</h4><button class="btn primary sm" id="account-create-project" type="button">＋ Добавить программу</button></div>';
   if(accountState.projects.length){
    html+=accountState.projects.map(function(p){
     return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Служебный ID: '+esc(p.id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
@@ -1004,6 +1004,8 @@ function renderAccount(){
  const registerTab=document.getElementById('account-show-register');
  if(loginTab)loginTab.addEventListener('click',function(){accountMode='login';accountNotice='';renderAccount()});
  if(registerTab)registerTab.addEventListener('click',function(){accountMode='register';accountNotice='';renderAccount()});
+ const createProjectButton=document.getElementById('account-create-project');
+ if(createProjectButton)createProjectButton.addEventListener('click',createAccountProject);
  const form=document.getElementById('account-form');
  if(form)form.addEventListener('submit',submitAccountForm);
  root.querySelectorAll('[data-open-personal-backlog]').forEach(function(button){button.addEventListener('click',function(){loadPersonalBacklog(button.dataset.openPersonalBacklog,button.dataset.projectName||'Проект')})});
@@ -1076,6 +1078,32 @@ async function submitAccountForm(event){
   accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
  }
 }
+
+async function createAccountProject(){
+ const name=window.prompt('Название новой программы / проекта:');
+ if(name===null)return;
+ if(name.trim().length<2||name.trim().length>80){
+  accountNotice='Название должно содержать от 2 до 80 символов.';accountNoticeType='error';renderAccount();return;
+ }
+ const button=document.getElementById('account-create-project');
+ if(button){button.disabled=true;button.textContent='Создаём…'}
+ try{
+  const response=await fetch(API_BASE+'/api/projects',{
+   method:'POST',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},
+   body:JSON.stringify({name:name.trim()})
+  });
+  const result=await response.json().catch(function(){return {}});
+  if(!response.ok||!result.ok)throw new Error(accountErrorMessage(result.error||'Не удалось создать проект'));
+  await refreshAccount(true);
+  accountNotice='Программа «'+result.project.name+'» добавлена. Код подключения: '+result.project.public_id;
+  accountNoticeType='ok';
+  renderAccount();
+ }catch(error){
+  accountNotice=accountErrorMessage(error.message);accountNoticeType='error';renderAccount();
+ }
+}
+
 async function exportAccountData(){
  const button=document.getElementById('account-export');
  if(button){button.disabled=true;button.textContent='Готовим файл…'}
