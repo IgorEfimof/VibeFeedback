@@ -740,7 +740,7 @@ const TAG_RULES=[
 let state={items:[]};
 let adminApiKey='';
 let serverMode=false;
-let accountState={user:null,projects:[],csrf:''};
+let accountState={user:null,projects:[],csrf:'',access:null};
 let personalMode=false,personalProjectId='',personalProjectName='',unifiedInboxMode=false,unifiedProjectFilter='all';
 let projectMembers=[];
 let accountMode='login';
@@ -965,17 +965,22 @@ function renderAccount(){
  if(accountNotice)html+='<div class="account-alert '+(accountNoticeType==='error'?'error':accountNoticeType==='ok'?'ok':'')+'">'+esc(accountNotice)+'</div>';
  if(accountState.user){
   html+='<h3 class="card-title">Вы вошли в систему</h3>'+
-   '<p class="account-user"><b>'+esc(accountState.user.email)+'</b></p>'+
-   '<div class="account-project"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h4>Мои программы</h4><button class="btn primary sm" id="account-create-project" type="button">＋ Добавить программу</button></div><button class="btn primary wide" id="account-open-inbox" type="button" style="margin:12px 0">📥 Все сообщения · единый входящий чат</button>';
-  if(accountState.projects.length){
-   html+=accountState.projects.map(function(p){
-    return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Служебный ID: '+esc(p.id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
-   }).join('');
+   '<p class="account-user"><b>'+esc(accountState.user.email)+'</b></p>';
+  if(!accountState.access||!accountState.access.active){
+   const accessStatus=accountState.access&&accountState.access.status==='expired'?'Срок доступа завершился.':'Аккаунт создан и ожидает подключения.';
+   html+='<div class="account-alert"><b>'+accessStatus+'</b><p style="margin:8px 0 0">Мы подключим VibeFeedback к вашему аккаунту и откроем рабочее пространство. До этого момента функции программы и отправка отзывов не активны.</p><p class="tiny-note" style="margin:8px 0 0">Доступ открывается разработчиком после согласования подключения.</p></div><div class="account-actions"><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button></div>';
   }else{
-   html+='<p class="tiny-note">Пока нет активных проектов.</p>';
+   html+='<div class="account-project"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h4>Мои программы</h4><button class="btn primary sm" id="account-create-project" type="button">＋ Добавить программу</button></div><button class="btn primary wide" id="account-open-inbox" type="button" style="margin:12px 0">📥 Все сообщения · единый входящий чат</button>';
+   if(accountState.projects.length){
+    html+=accountState.projects.map(function(p){
+     return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>'+esc(p.name)+'</b><div class="tiny-note">'+(p.member_role==='owner'?'Владелец проекта':'Участник проекта')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Код проекта: '+esc(p.public_id||'')+'</div><div class="tiny-note" style="margin:5px 0;word-break:break-all">Служебный ID: '+esc(p.id||'')+'</div><button class="btn sm" type="button" data-open-personal-backlog="'+esc(p.id)+'" data-project-name="'+esc(p.name)+'">Открыть бэклог</button>'+(p.member_role==='owner'?'<button class="btn sm" type="button" data-create-invite="'+esc(p.id)+'">Создать ссылку-приглашение</button>':'')+'</div>';
+    }).join('');
+   }else{
+    html+='<p class="tiny-note">Пока нет активных проектов.</p>';
+   }
+   html+='</div><div class="account-alert">Участники проекта видят его отзывы и могут работать с карточками. Приглашать новых участников может владелец проекта.</div>'+(accountInviteLink?'<div class="account-alert ok"><b>Ссылка-приглашение (7 дней, одно использование):</b><input readonly value="'+esc(accountInviteLink)+'" style="width:100%;margin:8px 0" id="account-invite-url"><button class="btn sm" id="account-copy-invite" type="button">Скопировать ссылку</button></div>':'')+
+    '<div class="account-actions"><button class="btn" id="account-export" type="button">Скачать мои данные (JSON)</button><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button><button class="btn danger" id="account-delete" type="button">Удалить аккаунт и данные</button></div>';
   }
-  html+='</div><div class="account-alert">Участники проекта видят его отзывы и могут работать с карточками. Приглашать новых участников может владелец проекта.</div>'+(accountInviteLink?'<div class="account-alert ok"><b>Ссылка-приглашение (7 дней, одно использование):</b><input readonly value="'+esc(accountInviteLink)+'" style="width:100%;margin:8px 0" id="account-invite-url"><button class="btn sm" id="account-copy-invite" type="button">Скопировать ссылку</button></div>':'')+
-   '<div class="account-actions"><button class="btn" id="account-export" type="button">Скачать мои данные (JSON)</button><button class="btn danger" id="account-logout" type="button">Выйти из аккаунта</button><button class="btn danger" id="account-delete" type="button">Удалить аккаунт и данные</button></div>';
  }else{
   html+='<div class="account-switch">'+
    '<button class="btn '+(accountMode==='login'?'active':'')+'" id="account-show-login" type="button">Войти</button>'+
@@ -1028,9 +1033,9 @@ async function refreshAccount(silent){
   const result=await response.json().catch(function(){return {}});
   if(!response.ok)throw new Error(result.error||'Не удалось проверить сессию');
   if(result.authenticated){
-   accountState={user:result.user||null,projects:Array.isArray(result.projects)?result.projects:[],csrf:result.csrf_token||''};
+   accountState={user:result.user||null,projects:Array.isArray(result.projects)?result.projects:[],csrf:result.csrf_token||'',access:result.access||{status:'pending',active:false}};
   }else{
-   accountState={user:null,projects:[],csrf:''};
+   accountState={user:null,projects:[],csrf:'',access:null};
   }
   if(!silent){accountNotice='';accountNoticeType=''}
   renderAccount();
