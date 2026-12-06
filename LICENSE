@@ -1,0 +1,49 @@
+PROPRIETARY SOFTWARE LICENSE
+Copyright (c) 2026 Igor Efimof
+All rights reserved.
+
+1. OWNERSHIP
+The VibeFeedback project, including its original source code, architecture,
+documentation, and original project materials (collectively, the "Software"),
+is proprietary. Copyright and other intellectual property rights are retained
+by the applicable rights holder, except for components identified as third-party
+materials and governed by their own terms.
+
+2. NO PUBLIC LICENSE
+No license or permission is granted to any person to copy, modify, adapt,
+translate, create derivative works from, distribute, publish, sublicense,
+sell, host, deploy, offer as a service, or incorporate the Software or any
+substantial part of its original code into another product or service.
+
+Any such use requires prior express written permission from the rights holder.
+
+3. LIMITED GITHUB PLATFORM USE
+This notice does not restrict activities that GitHub's Terms of Service
+expressly permit as part of operating GitHub, such as viewing the public
+repository and using GitHub's platform features. Those platform permissions
+do not grant a general right to use, deploy, redistribute, or commercially
+exploit the Software outside the scope of GitHub's service.
+
+4. THIRD-PARTY MATERIALS
+Third-party libraries, dependencies, fonts, images, tools, and other materials
+are not relicensed by this notice. They remain subject to their respective
+copyrights, licenses, and terms. Where a third-party license grants rights
+that cannot lawfully be restricted by this notice, that license controls for
+the relevant component.
+
+5. NO WARRANTY
+To the maximum extent permitted by applicable law, the Software is provided
+"AS IS", without warranties of any kind. The rights holder shall not be liable
+for damages arising from use of the Software, except where liability cannot
+lawfully be excluded.
+
+6. PERMISSION REQUESTS
+For written permission, licensing, integration, or commercial use inquiries,
+contact: rromanov2023@gmail.com
+
+7. APPLICABLE LAW
+This notice is subject to applicable mandatory laws. Nothing in it excludes
+rights or remedies that cannot legally be excluded.
+
+This file is a project-specific proprietary rights notice, not a substitute
+for legal advice or a review of ownership and third-party license obligations.
