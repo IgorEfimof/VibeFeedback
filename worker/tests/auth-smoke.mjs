@@ -307,7 +307,7 @@ assert.equal(exportBody.project_invitations.length, 1, "Export should include th
 assert.ok(exportBody.project_invitations[0].accepted_at, "Exported invitation should include its accepted timestamp");
 assert.ok(!Object.hasOwn(exportBody.project_invitations[0], "token_hash"), "Invitation export must not include token hashes");
 assert.ok(Array.isArray(exportBody.memberships), "Export should include user memberships");
-assert.equal(exportBody.memberships.length, 1, "Export should include the account owner membership");
+assert.equal(exportBody.memberships.length, 2, "Export should include the owner membership for both owned projects");
 assert.ok(!JSON.stringify(exportBody).includes("customer_token"));
 assert.ok(!JSON.stringify(exportBody).includes("session_token"));
 assert.ok(!JSON.stringify(exportBody).includes("password_hash"));
