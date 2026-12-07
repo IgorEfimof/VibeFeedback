@@ -124,6 +124,25 @@ try {
   assert.equal(backlogBody.items.find(item => item.id === saved.id).reply_count, 2,
     "Backlog must expose the current reply count for each feedback item");
 
+  const deletion = await request(`/api/projects/${encodeURIComponent(account.project.id)}/feedback`, {
+    method: "DELETE",
+    headers: {
+      Cookie: auth.cookie,
+      "X-CSRF-Token": auth.csrf,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ id: saved.id })
+  });
+  assert.equal(deletion.status, 200, await deletion.clone().text());
+  assert.equal((await deletion.json()).deleted, true, "Owner must be able to delete a feedback message");
+  const backlogAfterDeletion = await request(`/api/projects/${encodeURIComponent(account.project.id)}/feedback`, {
+    headers: { Cookie: auth.cookie }
+  });
+  assert.equal(backlogAfterDeletion.status, 200);
+  const backlogAfterDeletionBody = await backlogAfterDeletion.json();
+  assert.ok(!backlogAfterDeletionBody.items.some(item => item.id === saved.id),
+    "Deleted feedback must no longer appear in the project backlog");
+
   const invalidToken = await request("/api/public/feedback-thread", {
     headers: { "X-Customer-Thread-Token": "not-a-valid-secret" }
   });
