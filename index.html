@@ -1464,11 +1464,12 @@ async function saveDetail(id){
 async function delItem(id){
  const it=state.items.find(function(x){return x.id===id});
  if(!it)return;
- if(serverMode){toast('Общая база пока доступна только для просмотра.');return}
  if(!confirm('Удалить это сообщение? Восстановить его будет нельзя.'))return;
  if(personalMode){
   try{
-   const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(personalProjectId)+'/feedback',{
+   const projectId=projectIdForItem(it);
+   if(!projectId)throw new Error('Не удалось определить программу этого сообщения');
+   const response=await fetch(API_BASE+'/api/projects/'+encodeURIComponent(projectId)+'/feedback',{
     method:'DELETE',
     credentials:'same-origin',
     headers:{'Content-Type':'application/json','X-CSRF-Token':accountState.csrf},
@@ -1481,6 +1482,7 @@ async function delItem(id){
   }catch(error){toast('Ошибка удаления: '+error.message)}
   return;
  }
+ if(serverMode){toast('Общая база пока доступна только для просмотра.');return}
  state.items=state.items.filter(function(x){return x.id!==id});
  save();closeOverlay('detail-overlay');renderAll();
  toast('Удалено');
