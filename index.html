@@ -402,6 +402,16 @@ html[data-theme="light"] .kcol:has(.kcol-body[data-status="rejected"]) .kcol-hea
 
 
 .language-control{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--muted);font-size:.78rem;font-weight:700}.language-control select{width:auto;min-width:64px;padding:7px 9px;border-radius:10px;font-size:.82rem;font-weight:700;cursor:pointer}.language-caption{white-space:nowrap}@media(max-width:560px){.language-caption{display:none}.language-control select{min-width:56px;padding:7px 6px}}
+
+/* Standalone public feedback form opened by ?project=...#embed */
+body.feedback-only .site-head,
+body.feedback-only main,
+body.feedback-only footer,
+body.feedback-only .fab{display:none!important}
+body.feedback-only #widget-overlay{background:var(--bg);backdrop-filter:none;padding:18px}
+body.feedback-only #widget-overlay .modal{max-height:calc(100vh - 36px);max-width:620px}
+body.feedback-only #widget-overlay .x{display:none}
+
 </style>
 </head>
 <body>
@@ -1626,7 +1636,11 @@ function switchTab(name){
 }
 function applyEmbed(){
  const h=location.hash;
- if(h==='#embed'||h==='#form'){
+ if(h==='#embed'){
+  // Public embed URL must show the feedback form, never the platform/pricing page.
+  document.body.classList.add('embed','feedback-only');
+  openWidget();
+ }else if(h==='#form'){
   document.body.classList.add('embed');
   const grid=document.querySelector('#tab-form .form-grid');
   const aside=document.querySelector('#tab-form .form-grid > div:last-child');
