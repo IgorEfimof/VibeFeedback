@@ -1,5 +1,7 @@
 # ✨ VibeFeedback
 
+[🌐 Личное портфолио разработчика — все проекты в одном месте](https://igorefimof.github.io/portfolio_for_jobs/)
+
 ### Обратная связь, которая превращается в развитие продукта
 
 <p align="center">
