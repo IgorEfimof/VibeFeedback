@@ -24,10 +24,12 @@ function allowedOrigin(request, env) {
   const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
   return allowed.some(value => {
     if (value === origin) return true;
-    if (value === "https://*.vibefeedback.pages.dev") {
-      return origin.startsWith("https://") &&
-        origin.endsWith(".vibefeedback.pages.dev") &&
-        origin !== "https://vibefeedback.pages.dev";
+    const wildcard = value.match(/^(https?:\\/\\/)\\*\\.(.+)$/);
+    if (wildcard) {
+      const protocol = wildcard[1];
+      const domain = wildcard[2];
+      const host = origin.startsWith(protocol) ? origin.slice(protocol.length) : "";
+      return Boolean(host && host.endsWith("." + domain) && host.length > domain.length + 1);
     }
     return false;
   });
