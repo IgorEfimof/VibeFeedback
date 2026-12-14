@@ -24,7 +24,7 @@ function allowedOrigin(request, env) {
   const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
   return allowed.some(value => {
     if (value === origin) return true;
-    const wildcard = value.match(/^(https?:\\/\\/)\\*\\.(.+)$/);
+    const wildcard = value.match(/^(https?:\/\/)\*\.(.+)$/);
     if (wildcard) {
       const protocol = wildcard[1];
       const domain = wildcard[2];
