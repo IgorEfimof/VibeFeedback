@@ -3,7 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-11-26"
 
 [vars]
-ALLOWED_ORIGINS = "https://igorefimof.github.io,https://vibefeedback.pages.dev"
+ALLOWED_ORIGINS = "https://igorefimof.github.io,https://vibefeedback.pages.dev,https://*.ai-builder-pro-test.pages.dev"
 AUTO_ACTIVATE_SIGNUPS = "false"
 
 [[d1_databases]]
