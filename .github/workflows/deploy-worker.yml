@@ -35,10 +35,10 @@ jobs:
       - name: Verify public project feed endpoint
         env:
           API_URL: https://vibefeedback-api.rromanov2023.workers.dev
-          PUBLIC_PROJECT_ID: s5LAeOi_fNGpql14H3GRk-9w
+          PUBLIC_PROJECT_ID: QLdquSX6N5hOpESkzgwffmCL
         run: |
           feed=$(curl --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors \
-            -H "Origin: https://igorefimof.github.io" \
+            -H "Origin: https://8efc5e7b.ai-builder-pro-test.pages.dev" \
             -w "\\nHTTP_STATUS:%{http_code}" \
             "$API_URL/api/public/projects/$PUBLIC_PROJECT_ID/feed")
           echo "$feed"
